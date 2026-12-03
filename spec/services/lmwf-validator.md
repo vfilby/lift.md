@@ -223,7 +223,13 @@ Redirect semantics:
   constraint in the AASA section of `password-manager.md`).
 
 ## Deployment
-- Runtime: Node.js 22 on AWS Lambda (arm64)
+- Runtime: Node.js 24 on AWS Lambda (arm64); the bundle is built with esbuild `--target=node24`
+- Every Lambda in every synthesized stack — including CDK-internal handlers such as the
+  `crossRegionReferences` export writer/reader — must run on a runtime AWS still supports
+  (Node.js ≥ 24, Python ≥ 3.12). CDK-internal handler runtimes are pinned by the
+  `aws-cdk-lib` version, so moving them means upgrading `aws-cdk-lib`. Enforced by
+  `validator/cdk/lambda-runtimes.ts` (unit-tested in `lambda-runtimes.test.ts`) and run
+  against the synthesized templates by `make check-runtimes` in the CI `build` job.
 - Infrastructure: AWS CDK (`validator/cdk/`) — edge stack (us-east-1: hosted zone, ACM cert, CLOUDFRONT-scoped WAFv2 web ACL) + main stack (Lambda, HTTP API, DynamoDB, CloudFront, DNS, alarms). In prod the canonical `getlift.md` distribution serves the site + API + spec + schemas, while the `liftmark.app` / `liftmd.app` / `workoutformat.liftmark.app` distributions handle the redirect topology above (liftmark.app's distribution additionally serves the AASA exception). Beta serves everything from `beta.getlift.md`, with `beta.liftmark.app` redirecting to it.
 - The public `/validate` and `/version` endpoints require no authentication; the `/v1/*` auth/PAT/workout routes are bearer-authenticated (session JWT or PAT)
 

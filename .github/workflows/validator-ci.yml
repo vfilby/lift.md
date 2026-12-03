@@ -74,7 +74,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: needs.changes.outputs.validator == 'true'
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: validator/package-lock.json
       - if: needs.changes.outputs.validator == 'true'
@@ -112,7 +112,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: validator/package-lock.json
       - name: Install validator deps
@@ -174,10 +174,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: |
             validator/package-lock.json
+            validator/cdk/package-lock.json
             website/package-lock.json
       - name: Install validator deps
         working-directory: validator
@@ -191,6 +192,15 @@ jobs:
       - name: Build website
         working-directory: website
         run: npm run build
+      # Synth every stack (no AWS creds needed — no context lookups) and fail
+      # if any Lambda, including CDK-internal handlers whose runtime is pinned
+      # by aws-cdk-lib, is on a deprecated runtime (#518).
+      - name: Install CDK deps
+        working-directory: validator/cdk
+        run: npm ci --no-audit --no-fund
+      - name: Check Lambda runtimes
+        working-directory: validator
+        run: make check-runtimes
       - name: Upload validator bundle
         uses: actions/upload-artifact@v7
         with:
@@ -235,7 +245,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: |
             validator/package-lock.json
@@ -358,7 +368,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: validator/package-lock.json
       - name: Install app deps
@@ -438,7 +448,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: validator/e2e/package-lock.json
       - name: Install E2E deps
@@ -515,7 +525,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: validator/package-lock.json
       - name: Install app deps

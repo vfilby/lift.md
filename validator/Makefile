@@ -1,7 +1,7 @@
 .PHONY: test test-watch typecheck install install-cdk bundle sync-dict \
         website-build \
         dev-up dev-down dev-bootstrap \
-        synth diff-beta diff-prod deploy-beta deploy-prod \
+        synth check-runtimes diff-beta diff-prod deploy-beta deploy-prod \
         destroy-beta destroy-prod sso-login
 
 # ── App dependencies ──
@@ -53,7 +53,7 @@ bundle: sync-dict
 	npx esbuild src/handler.ts \
 		--bundle \
 		--platform=node \
-		--target=node22 \
+		--target=node24 \
 		--outfile=dist/handler.js \
 		--format=cjs \
 		--loader:.json=json \
@@ -86,6 +86,11 @@ sso-login:
 # Credential-free; just synth all stacks to check the templates compile.
 synth:
 	cd cdk && npx cdk synth --no-staging
+
+# Fails if any synthesized Lambda (incl. CDK-internal handlers) is on a
+# deprecated runtime. See spec/services/lmwf-validator.md (Deployment).
+check-runtimes: synth
+	npx tsx cdk/check-lambda-runtimes.ts cdk/cdk.out
 
 diff-beta: bundle website-build
 	cd cdk && npx cdk diff --profile liftmark-beta --strict \
