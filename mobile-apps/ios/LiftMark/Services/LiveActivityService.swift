@@ -79,7 +79,8 @@ final class LiveActivityService: @unchecked Sendable {
                 do {
                     let state: WorkoutActivityAttributes.ContentState
                     if let exercise {
-                        state = buildActiveSetState(session: session, exercise: exercise, setIndex: setIndex, progress: progress)
+                        state = buildActiveSetState(
+                            session: session, exercise: exercise, setIndex: setIndex, progress: progress)
                     } else {
                         state = WorkoutActivityAttributes.ContentState(
                             isRestTimer: false,
@@ -358,7 +359,7 @@ final class LiveActivityService: @unchecked Sendable {
         if let reps = target?.reps {
             return String(reps)
         } else if let time = target?.time {
-            return "\(time)s"
+            return DurationFormat.mmss(time)
         }
         return "?"
     }

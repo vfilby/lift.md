@@ -5,10 +5,16 @@ struct WorkoutDetailView: View {
     var isEmbedded: Bool = false
     @Environment(WorkoutPlanStore.self) private var planStore
     @Environment(SessionStore.self) private var sessionStore
+    @Environment(AuthenticationStore.self) private var authStore
+    @Environment(FeatureFlagsStore.self) private var featureFlags
     @Environment(\.dismiss) private var dismiss
     @State private var showStartConfirm = false
     @State private var showReprocessConfirm = false
     @State private var showEditMarkdown = false
+    @State private var showEditAI = false
+    /// Hosts the `LoginView` sheet for the AI upsell row here, on the stably
+    /// mounted detail view (same reasoning as `SettingsView`, GH #279).
+    @State private var showLogin = false
     @State private var navigateToActiveWorkout = false
     @State private var editingPlanExercise: PlannedExercise?
     @State private var exportFile: ExportFile?
@@ -19,131 +25,17 @@ struct WorkoutDetailView: View {
         planStore.getPlan(id: planId)
     }
 
-    /// Group exercises by section (warmup, cooldown, default) then build display items
+    /// Group exercises by section (warmup, cooldown, default) then build
+    /// display items. The grouping logic lives in `PlanDisplayBuilder`.
     private var exerciseSections: [ExerciseDisplaySection] {
         guard let plan else { return [] }
-        var sections: [ExerciseDisplaySection] = []
-        var currentSectionName: String?
-        var currentExercises: [PlannedExercise] = []
-
-        for exercise in plan.exercises {
-            let sectionName: String?
-            if exercise.groupType == .section {
-                sectionName = exercise.groupName
-            } else if exercise.parentExerciseId != nil {
-                // Children of sections/supersets stay in the current section
-                sectionName = currentSectionName
-            } else {
-                sectionName = nil
-            }
-
-            if sectionName != currentSectionName {
-                if !currentExercises.isEmpty {
-                    sections.append(ExerciseDisplaySection(
-                        name: currentSectionName,
-                        items: buildPlanDisplayItems(from: currentExercises)
-                    ))
-                }
-                currentSectionName = sectionName
-                currentExercises = []
-            }
-            currentExercises.append(exercise)
-        }
-        if !currentExercises.isEmpty {
-            sections.append(ExerciseDisplaySection(
-                name: currentSectionName,
-                items: buildPlanDisplayItems(from: currentExercises)
-            ))
-        }
-        return sections
-    }
-
-    /// Build display items from a flat list of exercises, grouping supersets
-    private func buildPlanDisplayItems(from exercises: [PlannedExercise]) -> [PlanDisplayItem] {
-        var items: [PlanDisplayItem] = []
-        var processedIds = Set<String>()
-
-        for exercise in exercises {
-            if processedIds.contains(exercise.id) { continue }
-
-            if exercise.groupType == .superset && exercise.sets.isEmpty {
-                // Superset parent — gather children
-                var children: [PlannedExercise] = []
-                for child in exercises {
-                    if child.parentExerciseId == exercise.id {
-                        children.append(child)
-                        processedIds.insert(child.id)
-                    }
-                }
-                processedIds.insert(exercise.id)
-                if SupersetGrouping.isRealSuperset(childCount: children.count) {
-                    items.append(.superset(parent: exercise, children: children))
-                } else {
-                    // Single-member superset is not a real superset — render the
-                    // lone child as a standalone exercise (no SUPERSET badge),
-                    // matching the active workout view.
-                    for child in children {
-                        items.append(.single(exercise: child))
-                    }
-                }
-            } else if exercise.parentExerciseId != nil {
-                // Skip orphan children already handled
-                continue
-            } else if exercise.groupType == .section && exercise.sets.isEmpty {
-                // Section header — gather children. A child that is itself a
-                // superset parent must recurse so grandchildren render inside
-                // PlanSupersetCard; otherwise the superset parent (no sets)
-                // shows as an empty single card and grandchildren are dropped.
-                processedIds.insert(exercise.id)
-                for child in exercises {
-                    guard child.parentExerciseId == exercise.id else { continue }
-                    if child.groupType == .superset && child.sets.isEmpty {
-                        var grandchildren: [PlannedExercise] = []
-                        for grandchild in exercises {
-                            if grandchild.parentExerciseId == child.id {
-                                grandchildren.append(grandchild)
-                                processedIds.insert(grandchild.id)
-                            }
-                        }
-                        processedIds.insert(child.id)
-                        if SupersetGrouping.isRealSuperset(childCount: grandchildren.count) {
-                            items.append(.superset(parent: child, children: grandchildren))
-                        } else {
-                            // Single-member superset inside a section — render the
-                            // lone grandchild standalone, matching the active view.
-                            for grandchild in grandchildren {
-                                items.append(.single(exercise: grandchild))
-                            }
-                        }
-                    } else {
-                        items.append(.single(exercise: child))
-                        processedIds.insert(child.id)
-                    }
-                }
-            } else {
-                items.append(.single(exercise: exercise))
-                processedIds.insert(exercise.id)
-            }
-        }
-        return items
+        return PlanDisplayBuilder.sections(for: plan)
     }
 
     /// Count exercises excluding structural headers (empty section/superset
     /// rows). Shared with the plan list, inbox, and import via `WorkoutPlan`.
     private var exerciseCount: Int {
         plan?.displayExerciseCount ?? 0
-    }
-
-    /// Global exercise index (1-based) for numbering, excluding structural headers
-    private func globalExerciseIndex(for exercise: PlannedExercise) -> Int {
-        guard let plan else { return 1 }
-        var index = 0
-        for ex in plan.exercises {
-            if ex.isStructuralHeader { continue }
-            index += 1
-            if ex.id == exercise.id { return index }
-        }
-        return 1
     }
 
     var body: some View {
@@ -171,9 +63,12 @@ struct WorkoutDetailView: View {
                                 )
                             }
 
-                            // Edit & Reprocess buttons
+                            // Edit & Reprocess buttons, plus the AI row when gated in
                             if plan.sourceMarkdown != nil {
-                                editReprocessButtons
+                                VStack(spacing: LiftMarkTheme.spacingSM) {
+                                    editReprocessButtons
+                                    aiEditRow
+                                }
                             }
 
                             // Exercises heading
@@ -183,7 +78,7 @@ struct WorkoutDetailView: View {
                                 .foregroundStyle(LiftMarkTheme.secondaryLabel)
 
                             // Exercises by section
-                            ForEach(Array(exerciseSections.enumerated()), id: \.offset) { sectionIndex, section in
+                            ForEach(Array(exerciseSections.enumerated()), id: \.offset) { _, section in
                                 VStack(alignment: .leading, spacing: LiftMarkTheme.spacingSM) {
                                     // Section header divider
                                     if let sectionName = section.name {
@@ -285,6 +180,12 @@ struct WorkoutDetailView: View {
                 EditPlanMarkdownSheet(planId: plan.id, initialMarkdown: plan.sourceMarkdown ?? "")
             }
         }
+        .sheet(isPresented: $showEditAI) {
+            EditPlanAISheet(planId: planId)
+        }
+        .sheet(isPresented: $showLogin) {
+            LoginView()
+        }
         .sheet(item: $editingPlanExercise) { exercise in
             let supersetChildren = (plan?.exercises.filter { $0.parentExerciseId == exercise.id }) ?? []
             EditPlanExerciseSheet(exercise: exercise, children: supersetChildren) { updatedExercises in
@@ -297,7 +198,9 @@ struct WorkoutDetailView: View {
                     // Superset: replace parent + all old children with the new
                     // parent + new children, then renumber orderIndex so the
                     // section's exercises stay sequential.
-                    let oldChildIds = Set(currentPlan.exercises.filter { $0.parentExerciseId == exercise.id }.map { $0.id })
+                    let oldChildIds = Set(
+                        currentPlan.exercises.filter { $0.parentExerciseId == exercise.id }.map { $0.id }
+                    )
                     currentPlan.exercises.removeAll { oldChildIds.contains($0.id) }
                     if let parentIdx = currentPlan.exercises.firstIndex(where: { $0.id == exercise.id }) {
                         currentPlan.exercises[parentIdx] = updatedExercises[0]
@@ -438,9 +341,24 @@ struct WorkoutDetailView: View {
         .background(LiftMarkTheme.background)
     }
 
-    // MARK: - Helpers
+}
 
-    private func startWorkout() {
+// MARK: - Helpers
+
+private extension WorkoutDetailView {
+    /// Global exercise index (1-based) for numbering, excluding structural headers
+    func globalExerciseIndex(for exercise: PlannedExercise) -> Int {
+        guard let plan else { return 1 }
+        var index = 0
+        for ex in plan.exercises {
+            if ex.isStructuralHeader { continue }
+            index += 1
+            if ex.id == exercise.id { return index }
+        }
+        return 1
+    }
+
+    func startWorkout() {
         guard let plan else { return }
         let session = sessionStore.startSession(from: plan)
         if session != nil {
@@ -448,7 +366,7 @@ struct WorkoutDetailView: View {
         }
     }
 
-    private func sharePlan() {
+    func sharePlan() {
         guard let plan else { return }
         do {
             let url = try WorkoutExportService().exportPlanAsMarkdown(plan)
@@ -459,9 +377,89 @@ struct WorkoutDetailView: View {
         }
     }
 
-    private func reprocessPlan() {
+    func reprocessPlan() {
         guard let plan, let markdown = plan.sourceMarkdown else { return }
         planStore.reprocessPlan(id: plan.id, fromMarkdown: markdown)
     }
 
+}
+
+// MARK: - Edit with AI row
+
+private extension WorkoutDetailView {
+    var aiEditDecision: AIEditGate.Decision {
+        AIEditGate.decision(
+            flagOn: featureFlags.isEnabled(.aiPlanEditing),
+            hasMarkdown: plan?.sourceMarkdown != nil,
+            tier: authStore.currentUser?.tier,
+            stubActive: featureFlags.isAIEngineStubActive
+        )
+    }
+
+    /// Third full-width row under Edit/Reprocess: the entry button for Pro /
+    /// trial users (or the stub engine), the upsell for everyone else, nothing
+    /// while the `aiPlanEditing` flag is off. See `spec/screens/workout-detail.md`.
+    @ViewBuilder
+    var aiEditRow: some View {
+        switch aiEditDecision {
+        case .hidden:
+            EmptyView()
+        case .button:
+            Button {
+                showEditAI = true
+            } label: {
+                Label("Edit with AI", systemImage: "sparkles")
+                    .font(.lmSubheadline)
+                    .fontWeight(.medium)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, LiftMarkTheme.spacingSM)
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .tint(LiftMarkTheme.primary)
+            .accessibilityIdentifier("edit-plan-ai-button")
+        case .upsell:
+            aiUpsellRow
+        }
+    }
+
+    var aiUpsellRow: some View {
+        let signedOut = !authStore.isAuthenticated
+        return Button {
+            if signedOut {
+                showLogin = true
+            }
+        } label: {
+            HStack(spacing: LiftMarkTheme.spacingSM) {
+                Image(systemName: "sparkles")
+                    .foregroundStyle(LiftMarkTheme.primary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Edit with AI")
+                        .font(.lmSubheadline)
+                        .fontWeight(.medium)
+                        .foregroundStyle(LiftMarkTheme.label)
+                    Text(PlanEditError.subscriptionRequired.userFacingMessage)
+                        .font(.lmCaption)
+                        .foregroundStyle(LiftMarkTheme.secondaryLabel)
+                }
+                Spacer()
+                if signedOut {
+                    Text("Sign in")
+                        .font(.lmSubheadline)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(LiftMarkTheme.primary)
+                    Image(systemName: "chevron.right")
+                        .font(.lmCaption.weight(.semibold))
+                        .foregroundStyle(LiftMarkTheme.tertiaryLabel)
+                }
+            }
+            .padding(.horizontal, LiftMarkTheme.spacingMD)
+            .padding(.vertical, LiftMarkTheme.spacingSM)
+            .background(LiftMarkTheme.secondaryBackground)
+            .clipShape(RoundedRectangle(cornerRadius: LiftMarkTheme.cornerRadiusMD))
+        }
+        .buttonStyle(.plain)
+        .disabled(!signedOut)
+        .accessibilityIdentifier("edit-plan-ai-upsell")
+    }
 }

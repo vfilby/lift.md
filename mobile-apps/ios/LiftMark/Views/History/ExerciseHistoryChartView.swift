@@ -124,7 +124,8 @@ struct ExerciseHistoryChartView: View {
                 StatItem(
                     label: "Change",
                     value: String(format: "%+.0f%%", change),
-                    color: change > 0 ? LiftMarkTheme.success : change < 0 ? LiftMarkTheme.destructive : LiftMarkTheme.secondaryLabel
+                    color: change > 0 ? LiftMarkTheme.success
+                        : change < 0 ? LiftMarkTheme.destructive : LiftMarkTheme.secondaryLabel
                 )
             }
         }
@@ -175,7 +176,7 @@ struct ExerciseHistoryChartView: View {
             }
             return "\(Int(value))"
         case .reps: return String(format: "%.1f", value)
-        case .time: return "\(Int(value))s"
+        case .time: return DurationFormat.mmss(Int(value))
         }
     }
 

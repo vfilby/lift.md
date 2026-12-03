@@ -93,6 +93,7 @@ When toggled off mid-session, `CrashReporter.setEnabled(false)` calls `SentrySDK
 - `fkTable` — FK target table for merge errors (e.g. `session_sets`)
 - `partialFailureCount` — integer (also used by `OutboxPusherService` to carry the count of completed workouts stranded by an auth failure)
 - `tag` — short stable event-category marker (e.g. `"data_loss"`, `"outbox_auth_failure"`); enables single-rule Sentry alerts
+- `reason` — short stable trigger-path discriminator within a tag (e.g. `"not_authenticated"` vs `"push_401"` on `outbox_auth_failure`), so paths that share an event are distinguishable in Sentry
 - `sdkVersion`, `osVersion`, `buildType` — already on every event via Sentry defaults
 
 Record IDs (UUIDs) are allowed in breadcrumbs but **not** in captured error metadata, because Sentry's search makes high-cardinality UUIDs noisy without being useful.
@@ -114,7 +115,7 @@ Tags attached to captured events:
 | Tag | Values | Purpose |
 |-----|--------|---------|
 | `tag: "data_loss"` | set on `SyncSessionGuard` data-loss-detected / restore-failed paths | Target for a single alert rule |
-| `tag: "outbox_auth_failure"` | set on `OutboxPusherService` flush cycles that cannot push completed workouts because the session is missing/expired (GH #143) | Target an alert: a user has completed workouts that silently aren't syncing |
+| `tag: "outbox_auth_failure"` | set on `OutboxPusherService` flush cycles that cannot push completed workouts because a previously signed-in session lapsed (`sessionExpired`) or a live push was 401-rejected; carries `reason: "not_authenticated"` \| `"push_401"`. Never fired by never-signed-in devices — offline use without an account is normal operation (see [workout-outbox.md](workout-outbox.md)) | Target an alert: a user who believed they were synced has completed workouts that silently aren't syncing (GH #143) |
 
 ### `beforeSend` hook
 
@@ -141,6 +142,20 @@ High-priority sites (must capture):
 Low-priority sites (breadcrumb only, no capture):
 - Transient `.networkFailure` / `.networkUnavailable` — CKSyncEngine will retry; capturing creates noise
 
+### Once-per-build capture throttling
+
+Some failure conditions are *chronic per device* rather than per-occurrence interesting: the same device re-hits the identical condition every sync/flush cycle until an external fix lands (a schema promotion, the user re-authenticating). Capturing each occurrence burns event quota without adding signal — Sentry LIFTMARK-IOS-P accumulated 700+ identical `outbox_auth_failure` events from one signed-out device, one per foreground flush.
+
+`CrashReporter.captureErrorOncePerBuild(key:error:breadcrumb:category:metadata:)` is the shared throttle for these sites:
+
+- The first call with a given `key` on a given build number performs a full `captureError`; subsequent calls with the same key on the same build emit `breadcrumb` instead (so the condition still annotates any *other* event the device sends).
+- The seen-key set persists in `UserDefaults` and **resets when the build number changes**, so every new release re-captures once per affected device — the Sentry issue stays alive for as long as any device is still affected, and release-over-release recurrence remains visible.
+- The decision logic lives in the internal, pure-testable `CrashReporter.shouldCapture(key:build:)`.
+
+Throttled sites:
+- `CKSyncConflictResolver` schema-drift (key: `ck-reject-<code>-<recordType>`) and catch-all CK save failures (key: `ck-fail-<code>-<recordType>`)
+- `OutboxPusherService` auth-failure reporting (key: `outbox-auth-failure`) — see [workout-outbox.md](workout-outbox.md#auth-failure-handling-during-flush)
+
 ## Dependencies
 
 - `sentry-cocoa` via SPM, pinned to a `from:` version in `project.yml` → `packages:`.
@@ -156,6 +171,7 @@ Unit tests in `LiftMarkTests/CrashReporterTests.swift`:
 4. `start()` is idempotent — second call is a no-op.
 5. `captureParseError` with the opt-in setting **off** does not forward `rawContent` to the SDK (verified via an injected test-seam that records what the wrapper would have sent).
 6. `captureParseError` with the opt-in setting **on** forwards `rawContent` truncated to 16 KB with a `…[truncated]` marker.
+7. `shouldCapture(key:build:)` returns `true` the first time a key is seen on a build, `false` for repeats on the same build, and `true` again when the build number changes (throttle resets per release).
 
 Manual verification (documented, not automated):
 1. Build against a test Sentry project.

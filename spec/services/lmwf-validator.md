@@ -6,6 +6,7 @@ HTTP validation service for the LiftMark Workout Format (LMWF). Accepts markdown
 ## Endpoints
 - `POST /validate` — see [Request](#request) / [Response](#response)
 - `GET /version` — see [Version](#version)
+- `POST /v1/ai/plan/edit` — AI plan editing, served by the separate `ai-fn` Lambda; contract in `ai-plan-editing.md`, deployment in [`ai-fn` Lambda](#ai-fn-lambda-ai-plan-editing)
 
 ## Endpoint
 `POST /validate`
@@ -177,6 +178,45 @@ autofill until they update. It is the sole thing still *served* from
 | **`beta.getlift.md`** | **Beta (all-in-one)** | Serves | Serves | Serves |
 | **`beta.liftmark.app`** | Legacy beta → redirect | **301 → `beta.getlift.md`** | **308 → `beta.getlift.md`** | 301 → `beta.getlift.md` (test installs only; reauth acceptable) |
 
+### Mail for `getlift.md` (Migadu)
+
+Mailboxes for `getlift.md` (e.g. `hello@getlift.md`) are hosted at **Migadu**;
+the validator does NOT send mail as `getlift.md` (prod transactional mail goes
+out via SES as `noreply@liftmark.app`, see Deployment), so Migadu is the sole
+authorised sender for the apex and SPF can be strict (`-all`).
+
+The mail records live in the `getlift.md` Route 53 zone and are published by
+the `LmwfDnsFoundationStack` (`validator/cdk/dns-stack.ts`) from the `mail`
+block on the domain's `VANITY_DOMAINS` entry (`validator/cdk/config.ts`). They
+are the standard Migadu record set, all at TTL 3000s:
+
+| Name | Type | Value |
+|---|---|---|
+| `getlift.md` | MX | `10 aspmx1.migadu.com.`, `20 aspmx2.migadu.com.` |
+| `getlift.md` | TXT | `hosted-email-verify=<token>` (Migadu ownership proof) and `v=spf1 include:spf.migadu.com -all` — one record set, two values (Route 53 allows a single TXT set per name) |
+| `_dmarc.getlift.md` | TXT | `v=DMARC1; p=quarantine;` |
+| `key1`/`key2`/`key3._domainkey.getlift.md` | CNAME | `keyN.getlift.md._domainkey.migadu.com.` (DKIM, Migadu-rotated) |
+| `autoconfig.getlift.md` | CNAME | `autoconfig.migadu.com.` (Thunderbird-style autoconfig) |
+| `_autodiscover._tcp.getlift.md` | SRV | `0 1 443 autodiscover.migadu.com.` (Outlook autodiscover) |
+| `_submissions._tcp.getlift.md` | SRV | `0 1 465 smtp.migadu.com.` |
+| `_imaps._tcp.getlift.md` | SRV | `0 1 993 imap.migadu.com.` |
+| `_pop3s._tcp.getlift.md` | SRV | `0 1 995 pop.migadu.com.` |
+
+Invariants (covered by `validator/cdk/dns-stack.test.ts`):
+- A domain with a `mail` block gets exactly this record set in its own zone;
+  a domain without one gets no mail records (`liftmd.app` stays mail-less).
+- The apex TXT set carries both the verify token and the SPF string, and the
+  SPF string ends in `-all`.
+- No mail record is ever created for a domain whose `VANITY_DOMAINS` entry
+  lacks `mail` — adding Migadu to another domain is a config change only.
+
+The DNS foundation stack is a dependency of `LmwfProdValidatorStack`, so the
+`deploy-prod` CI stage rolls it out on every push to `main` (CDK deploys
+dependency stacks unless `--exclusively`). Mail record changes therefore ship
+through the normal PR → merge → prod deploy path; `make diff-dns` /
+`make deploy-dns` (from `validator/`, prod SSO profile) exist to preview or
+apply the stack on its own without bundling the app.
+
 ### CloudFront WAF (body-size policy)
 
 The CloudFront-scoped WAFv2 web ACL (`lmwf-<env>-cloudfront`, defined in
@@ -232,6 +272,23 @@ Redirect semantics:
   against the synthesized templates by `make check-runtimes` in the CI `build` job.
 - Infrastructure: AWS CDK (`validator/cdk/`) — edge stack (us-east-1: hosted zone, ACM cert, CLOUDFRONT-scoped WAFv2 web ACL) + main stack (Lambda, HTTP API, DynamoDB, CloudFront, DNS, alarms). In prod the canonical `getlift.md` distribution serves the site + API + spec + schemas, while the `liftmark.app` / `liftmd.app` / `workoutformat.liftmark.app` distributions handle the redirect topology above (liftmark.app's distribution additionally serves the AASA exception). Beta serves everything from `beta.getlift.md`, with `beta.liftmark.app` redirecting to it.
 - The public `/validate` and `/version` endpoints require no authentication; the `/v1/*` auth/PAT/workout routes are bearer-authenticated (session JWT or PAT)
+
+### `ai-fn` Lambda (AI plan editing)
+
+The API is served by **two** Lambda functions behind the same HTTP API:
+
+| Function | Entry (bundle) | Routes | Memory / timeout | Why |
+|---|---|---|---|---|
+| `ValidatorFunction` | `dist/handler.js` (`src/handler.ts` → `src/app.ts`) | `/validate`, `/version`, `/v1/{proxy+}` | 256 MB / 10 s | Everything except AI. |
+| `AiFunction` (`ai-fn`) | `dist/handler-ai.js` (`src/handler-ai.ts` → `src/ai-app.ts`) | `/v1/ai/{proxy+}` (+ its own `/version`) | 512 MB / 29 s | One Amazon Bedrock round trip per request (p50 ≈ 6–10 s); isolating it keeps the validator's 10 s timeout and alarms meaningful. The HTTP API integration cap is 30 s. |
+
+- Both are built from the same source by `make bundle` (two esbuild entry points into one `dist/` asset, plus `dist/data/ai-plan-edit-system-prompt.md`). Both share `src/base-app.ts` (request-id middleware + `GET /version`) and the same environment (tables, JWT secret, SMTP, deploy metadata); `ai-fn` additionally gets `AI_MODEL_ID`, `AI_DAILY_LIMIT`, `AI_MAX_OUTPUT_TOKENS`, `AI_MODEL_TIMEOUT_MS` (CDK context `aiModelId` / `aiDailyLimit` / `aiMaxOutputTokens` / `aiModelTimeoutMs`, defaults `us.amazon.nova-2-lite-v1:0` / 20 / 4000 / 24000).
+- Route precedence: HTTP API matches the most specific route, so `/v1/ai/{proxy+}` → `ai-fn` wins over `/v1/{proxy+}` → validator. CloudFront needs no change (`/v1/*` already proxies to the API origin).
+- IAM: `ai-fn` may read `users` / `entitlements`, read-write `pat_tokens` (last-used stamp) and `ai_usage`, and call `bedrock:InvokeModel` + `bedrock:InvokeModelWithResponseStream` on the configured foundation model (`arn:aws:bedrock:*::foundation-model/<id>`) and, for `us.`/`eu.`/`apac.`/`global.` ids, the account's inference profile (`arn:aws:bedrock:<region>:<account>:inference-profile/<id>`). Extra ARNs via context `aiExtraModelArns=a,b`. Model access (Amazon Nova) must be enabled in the account's Bedrock console per env; the deploy does not do that.
+- Observability: own log group, `AiLambdaErrorAlarm` (> 5 errors / 5 min), `AiLambdaDurationAlarm` (p95 > 20 s), `AiLambdaThrottleAlarm`; audit line `ai_plan_edit` with token counts only. Optional monthly AWS Budgets cost budget on the Bedrock service (`aiBudgetUsd` / `aiBudgetEmail` context; see `ai-plan-editing.md`).
+- Locally the main app also mounts `/v1/ai` so `npm run dev` and the Vitest suite exercise the route without a second server; in production only `ai-fn` serves it.
+
+Contract and tests: `spec/services/ai-plan-editing.md` (Cloud API, Quota, Testing → Validator, Beta smoke) and `validator/tests/ai.test.ts`.
 
 ### Edge security controls
 - **CORS**: explicit origin allowlist (no wildcard), derived per-env via `corsAllowedOrigins()` in `validator/cdk/config.ts` — the canonical serving origin (prod: `getlift.md`; beta: `beta.getlift.md`) and (beta only) the local Astro dev origin. The legacy `liftmark.app` hosts are *not* in the allowlist: browser requests there get redirected (308/301) to the canonical origin before any XHR, so they never originate a cross-origin request from a legacy host. `allowCredentials: true` so the SameSite refresh-token cookie flow works.

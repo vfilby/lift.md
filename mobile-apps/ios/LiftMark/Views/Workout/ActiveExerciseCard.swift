@@ -15,6 +15,8 @@ struct ActiveExerciseCard: View {
     let onSaveSet: (Int, Double?, Int?, Int?) -> Void
     let onUnlogSet: (Int) -> Void
     let onDismissRest: () -> Void
+    /// Hold timer of the given timed set was started/resumed (GH #435).
+    let onStartTimedSet: (String) -> Void
     var restTimerGeneration: Int = 0
 
     @State private var currentWeightText: String = ""
@@ -39,11 +41,11 @@ struct ActiveExerciseCard: View {
             let hasReps = (actual?.reps ?? target?.reps) != nil
 
             if !hasReps {
-                if let t = actual?.time ?? target?.time {
-                    return formatTimeSummary(t)
+                if let time = actual?.time ?? target?.time {
+                    return formatTimeSummary(time)
                 }
-                if let d = actual?.distance ?? target?.distance {
-                    return "\(formatDistance(d.value)) \(d.unit.rawValue)"
+                if let distance = actual?.distance ?? target?.distance {
+                    return "\(formatDistance(distance.value)) \(distance.unit.rawValue)"
                 }
             }
         }
@@ -51,9 +53,7 @@ struct ActiveExerciseCard: View {
     }
 
     private func formatTimeSummary(_ seconds: Int) -> String {
-        let m = seconds / 60
-        let s = seconds % 60
-        return m > 0 ? String(format: "%d:%02d", m, s) : "\(s)s"
+        DurationFormat.mmss(seconds)
     }
 
     private func formatDistance(_ value: Double) -> String {
@@ -99,7 +99,7 @@ struct ActiveExerciseCard: View {
             RestTimerView(totalSeconds: restState.seconds) {
                 onDismissRest()
             }
-            .id(restTimerGeneration)
+            .id(ActiveWorkoutViewModel.restTimerScrollId(generation: restTimerGeneration))
         }
     }
 
@@ -121,7 +121,9 @@ struct ActiveExerciseCard: View {
 
                         Text(exercise.exerciseName)
                             .font(.lmHeadline)
-                            .foregroundStyle(exercise.sets.allSatisfy({ $0.status == .completed || $0.status == .skipped }) ? LiftMarkTheme.secondaryLabel : LiftMarkTheme.label)
+                            .foregroundStyle(
+                                exercise.sets.allSatisfy({ $0.status == .completed || $0.status == .skipped })
+                                    ? LiftMarkTheme.secondaryLabel : LiftMarkTheme.label)
 
                         Spacer()
 
@@ -138,7 +140,9 @@ struct ActiveExerciseCard: View {
                     .padding(.vertical, 4)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(isCollapsed ? "Expand \(exercise.exerciseName), \(collapsedSummary)" : "Collapse \(exercise.exerciseName)")
+                .accessibilityLabel(isCollapsed
+                    ? "Expand \(exercise.exerciseName), \(collapsedSummary)"
+                    : "Collapse \(exercise.exerciseName)")
                 .accessibilityHint(isCollapsed ? "Shows all sets for this exercise" : "Hides sets for this exercise")
 
                 // Edit button — separate from collapse toggle for reliable tap handling
@@ -165,6 +169,10 @@ struct ActiveExerciseCard: View {
                         .font(.lmCaption)
                         .foregroundStyle(LiftMarkTheme.secondaryLabel)
                         .italic()
+                        // Long press → readable enlarged copy (GH #432).
+                        .enlargeNotesOnLongPress(
+                            title: exercise.exerciseName, notes: notes,
+                            accessibilityIdentifier: "exercise-notes-\(exerciseIndex)")
                         .padding(.leading, 32) // badge width + spacing
                 }
 
@@ -189,7 +197,10 @@ struct ActiveExerciseCard: View {
                         onUnlog: { onUnlogSet(setIndex) },
                         onWeightChanged: setIndex == currentSetIndex ? { newWeight in
                             currentWeightText = newWeight
-                        } : nil
+                        } : nil,
+                        suggestedWeight: ActiveWorkoutViewModel.suggestedWeight(
+                            forSetAt: setIndex, in: exercise.sets,
+                            currentSetIndex: currentSetIndex, currentWeight: Double(currentWeightText))
                     )
 
                     // Timed-exercise timer — pinned directly under the active set
@@ -199,11 +210,14 @@ struct ActiveExerciseCard: View {
                     if setIndex == currentSetIndex,
                        let targetTime = currentTimedSetTarget,
                        let setId = currentTimedSetId {
-                        ExerciseTimerView(targetSeconds: targetTime) { elapsedSeconds in
+                        ExerciseTimerView(
+                            targetSeconds: targetTime,
+                            onStart: { onStartTimedSet(setId) }
+                        ) { elapsedSeconds in
                             let weight = Double(currentWeightText)
                             onCompleteSet(setIndex, weight, nil, elapsedSeconds)
                         }
-                        .id(setId)
+                        .id(ActiveWorkoutViewModel.exerciseTimerScrollId(setId: setId))
                     }
 
                     // Inline rest timer — placed directly under the set that
@@ -224,7 +238,7 @@ struct ActiveExerciseCard: View {
                                 .fill(LiftMarkTheme.tertiaryLabel.opacity(0.3))
                                 .frame(height: 1)
                                 .accessibilityHidden(true)
-                            Text("Rest \(rest)s")
+                            Text("Rest \(DurationFormat.mmss(rest))")
                                 .font(.lmCaption2)
                                 .foregroundStyle(LiftMarkTheme.tertiaryLabel)
                             Rectangle()
