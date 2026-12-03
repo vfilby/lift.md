@@ -243,6 +243,14 @@ write permissions (`wafv2:Get/Create/Update/DeleteWebACL`, tag + logging-config
 actions); these live in `LmwfCdkDeployPolicyExtra` (`deploy-policy-extra.json`),
 attached to **both** region exec roles by `iam/refresh-deploy-policy.sh`.
 
+The same extra policy grants `lambda:PublishLayerVersion` / `GetLayerVersion` /
+`DeleteLayerVersion` on the `BucketDeployment`'s AWS CLI layer
+(`layer:SiteContentsAwsCliLayer*`, a CFN-generated name with no stack prefix).
+Every `aws-cdk-lib` upgrade that bumps the bundled AWS CLI publishes a new layer
+version; without this the validator stack update fails with AccessDenied (seen on
+the #518 Node 24 upgrade). `cdk/deploy-policy.test.ts` checks both policy files
+for unique statement IDs (IAM rejects duplicates) and for this layer grant.
+
 Redirect semantics:
 
 - **Site pages** (GET) redirect **301 (permanent)** to the canonical host, path
