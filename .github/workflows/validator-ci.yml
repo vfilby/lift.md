@@ -243,7 +243,9 @@ jobs:
     name: e2e-local
     needs: [changes, build]
     if: ${{ needs.changes.outputs.validator == 'true' && needs.build.result == 'success' }}
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, where `playwright install`
+    # fails ("Playwright does not support chromium on ubuntu26.04-x64").
+    runs-on: ubuntu-24.04
     # NOTE: do NOT use GHA `services:` for DynamoDB Local — the default
     # image command runs WITHOUT `-sharedDb`, so the bootstrap script
     # writes tables into one credential-scoped namespace and the
@@ -488,7 +490,9 @@ jobs:
     name: e2e-beta
     needs: [changes, smoke-beta]
     if: ${{ github.event_name == 'push' && needs.changes.outputs.validator == 'true' && needs['smoke-beta'].result == 'success' }}
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, where `playwright install`
+    # fails ("Playwright does not support chromium on ubuntu26.04-x64").
+    runs-on: ubuntu-24.04
     environment:
       name: beta
     env:
