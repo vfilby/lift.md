@@ -52,17 +52,17 @@
       "Resource": "arn:aws:budgets::*:budget/lmwf-*"
     },
     {
-      "Sid": "BedrockSpendBudget",
+      "Sid": "BucketDeploymentAwsCliLayer",
       "Effect": "Allow",
       "Action": [
-        "budgets:ViewBudget",
-        "budgets:ModifyBudget",
-        "budgets:DescribeBudget",
-        "budgets:CreateBudget",
-        "budgets:UpdateBudget",
-        "budgets:DeleteBudget"
+        "lambda:PublishLayerVersion",
+        "lambda:GetLayerVersion",
+        "lambda:DeleteLayerVersion"
       ],
-      "Resource": "arn:aws:budgets::*:budget/lmwf-*"
+      "Resource": [
+        "arn:aws:lambda:*:*:layer:SiteContentsAwsCliLayer*",
+        "arn:aws:lambda:*:*:layer:SiteContentsAwsCliLayer*:*"
+      ]
     },
     {
       "Sid": "WAFv2WebAcl",
