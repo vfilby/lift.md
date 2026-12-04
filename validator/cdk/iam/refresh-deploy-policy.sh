@@ -37,9 +37,15 @@ POLICY_DOC="$DIR/../deploy-policy.json"
 POLICY_ARN="arn:aws:iam::${ACCT}:policy/${POLICY_NAME}"
 [ -f "$POLICY_DOC" ] || { echo "deploy-policy.json not found at $POLICY_DOC" >&2; exit 1; }
 
-echo "==> SSO login (profile: $PROFILE)"
-aws sso login --profile "$PROFILE"
 export AWS_PROFILE="$PROFILE"
+# Reuse an existing SSO session; only log in (device code, no browser) when
+# it's missing or expired.
+if aws sts get-caller-identity >/dev/null 2>&1; then
+  echo "==> reusing SSO session (profile: $PROFILE)"
+else
+  echo "==> SSO login (profile: $PROFILE)"
+  aws sso login --profile "$PROFILE" --no-browser --use-device-code
+fi
 
 echo "==> verifying we are in account $ACCT"
 GOT="$(aws sts get-caller-identity --query Account --output text)"
