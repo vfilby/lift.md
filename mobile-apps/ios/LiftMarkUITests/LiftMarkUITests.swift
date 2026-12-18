@@ -56,6 +56,13 @@ final class LiftMarkUITests: XCTestCase {
         ]
     }
 
+    /// Kill the app so the next test's `launch()` has nothing to terminate
+    /// (see `UITestKill`). Synchronous on purpose: an async tearDown makes
+    /// XCTest restart the runner when a test has already failed.
+    override func tearDownWithError() throws {
+        UITestKill.ensureNotRunning(app)
+    }
+
     // MARK: - Scenario Tests
 
     func testSmoke() throws {
