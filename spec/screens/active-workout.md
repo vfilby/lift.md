@@ -35,6 +35,13 @@ Primary workout execution screen. Displays all exercises and sets for the active
 | Exercise timer done | `exercise-timer-done-button` | Button |
 | YouTube link | `youtube-link-{exerciseName}` | Link |
 | Add weight button (reps-only set) | `set-add-weight-button` | Button |
+| Set row (inside an exercise/superset card) | `set-row-{exerciseIndex}-{setIndex}` | View |
+| Add Set row (expanded exercise card; one per member on a superset card) | `add-set-button-{exerciseIndex}` | Button |
+| Set note button (current set / inline edit form) | `set-note-button` | Button |
+| Set note text (tap to edit) | `set-note-text` | Button |
+| Set note editor | `set-notes-editor` / `set-notes-save-button` / `set-notes-cancel-button` | TextEditor / Button |
+| Current-set input fields | `set-weight-field` / `set-reps-field` / `set-time-field` | TextField |
+| Keyboard accessory chips / Done | `keyboard-adjust-{label}` / `keyboard-done-button` | Button |
 
 ## User Interactions
 
@@ -93,7 +100,7 @@ Changing a set's weight carries over to the remaining sets of that exercise that
 
 ### Drop Set Recording
 - Drop sets (`isDropset == true`) display a full-width **"Add Drop"** button below the current entry inputs. The button is 44pt tall with a bordered outline style (`destructive` color with 0.3 opacity stroke) to provide a clear, distinct tap target that won't be confused with the "Complete Set" button below it.
-- **Tap "+ Drop"** → adds a new entry row (next groupIndex) with weight/reps input fields. The weight field pre-fills with the previous entry's weight to make editing faster (user typically reduces weight).
+- **Tap "+ Drop"** → adds a new entry row (next groupIndex) with weight/reps input fields. The weight field pre-fills with the previous entry's weight minus one coarse step — 5 lbs or 2.5 kg by the set's unit (`SetRowView.dropWeightDecrement(for:)`) — since the user typically reduces weight. Reps pre-fill with the remaining count toward the target.
 - Multiple drops can be added before completing the set.
 - **Tap "Complete"** → records all entries (each at its own groupIndex) as actual values on the single SessionSet.
 - **Remove a drop** → swipe left or tap the minus button on a drop entry to remove it before completing.
@@ -102,8 +109,36 @@ Changing a set's weight carries over to the remaining sets of that exercise that
 
 ### Set Editing (completed/skipped sets)
 - **Tap completed/skipped set** → opens inline edit form with editable fields for weight, reps, and/or time (matching the set type). Time fields are editable TextFields for timed sets (not read-only).
-- **Tap "Update"** → saves changes to completed set (including edited time for timed sets)
-- **Tap again** → closes edit form
+- **Steppers (GH #524)**: every field in the form is flanked by the same −/+ stepper buttons as the current set (weight step from Settings, ±1 rep, the time step rule below), so a logged set can be corrected without the keyboard. The form is two rows: inputs on the first; actions on the second — the set note button (`set-note-button`) leading, then trailing: overflow menu (Mark as Skipped / Clear Log), cancel, save.
+- **Tap save (checkmark)** → saves changes to completed set (including edited time for timed sets)
+- **Tap cancel / tap the row again** → closes edit form
+
+### Quick Add Set (GH #524)
+Adding a set mid-workout must not require the Edit Exercise sheet.
+- Every expanded exercise card ends its set list with an **"Add Set"** row (`add-set-button-{exerciseIndex}`, shared `AddSetRow` view) styled as a **ghost set row**: a `plus` glyph in the 28pt set-number column, "Add set" at `lmSubheadline` in the primary color where the values go, the same `spacingXS`/`spacingSM` insets as `SetRowView`, and a 32pt minimum height — so it reads as the next line of the set list, not a button bar, rendered after the last set row (and any inline timers) and before the YouTube link. It is shown whether or not the exercise still has pending sets — it is most useful once every planned set is done.
+- **Tap "Add Set"** → appends one pending set to the exercise, cloned from the exercise's last set: same target reps, target time and weight unit. The new set's target weight is the last set's *logged* weight when that set was completed, otherwise its target weight — the same "weight follows what you actually lifted" rule as Weight Propagation. Notes and drop / AMRAP / per-side flags are not cloned. The clone is computed by the pure function `ActiveWorkoutViewModel.addSetTemplate(cloning:)`; it returns nil for an exercise with no sets, in which case the row is not shown (the Edit Exercise sheet still covers that case).
+- **Rest carries forward**: the rest *between* the exercise's sets is preserved. The new set's rest is the last set's rest when it has one, otherwise the rest of the set before it (plans normally put `@rest` on every set but the last). When the last set had no rest, that same rest is written onto it (`SessionStore.updateSetRest` → `SessionRepository.updateSessionSetRest`, a rest-only update that leaves measurements and unit untouched) so the formerly-last set and the new set are not run back to back; the "Rest m:ss" placeholder then appears between them. No rest anywhere in the exercise → the new set has none.
+- Persisted through `SessionStore.addSetToExercise` — the same path as the Edit Exercise sheet's Add Set — so it syncs and survives relaunch. The Live Activity set count refreshes.
+- If the exercise had no pending set left, the new set becomes the current set immediately and the card stays expanded.
+- **Superset cards** show one "Add Set" row per member exercise at the bottom of the expanded card (`add-set-button-{exerciseIndex}`, label "Add Set · {exercise name}"), since superset members have no pencil button of their own.
+
+#### Tests
+- Unit (`QuickAddSetTests`): template clones target weight / unit / reps / rest of the last set; uses the last set's actual weight (and unit) when it is completed; keeps target reps even when actual reps differ; a timed set clones target time (not the elapsed time) with nil reps; a skipped last set clones targets; an exercise with no sets → nil; rest falls back to the previous set's rest and `previousSetRest` is set only when the last set had none; no rest anywhere stays nil. `QuickAddSetRepositoryTests`: the rest-only update preserves status, targets and the kg unit.
+- E2E (`active-workout-focused.yaml`, "add set appends a cloned set"): on the active-workout screen tap `add-set-button-0` (Bench Press, 3 planned sets) → `set-row-0-3` appears.
+
+### Set Notes (GH #524)
+Each set can carry a short free-text note ("felt heavy", "grip slipped", "slow eccentric"). Plan set notes — trailing text on an LMWF set line — surface here too.
+- **Source**: `SessionSet.notes`. When a session is created from a plan, each set's `PlannedSet.notes` is copied into the session set (previously dropped). Sets added mid-workout start with no note.
+- **Display (pending / completed / skipped rows)**: an italic caption line (`set-note-text`, secondaryLabel, `note.text` glyph) directly under the set's values, indented to the value column. Tapping it opens the editor. Hidden while the row's inline edit form is open (the form's note button takes over). Notes are not truncated on the active workout.
+- **Display (current set)**: the note must not add a row. It shares the current set's reserved hint line with the target hint: that line shows "Target: …" when the values differ from the plan, the note (italic, secondaryLabel) when one exists, and `Target: … · note` when both apply; the line is still laid out (invisible) when neither applies so the Complete Set button never jumps.
+- **Entry point**: the current set's bottom row is [note button][Complete Set]: a 44pt `set-note-button` to the left of the Complete Set button (timed sets have no Complete button, so the note button sits alone in that row). The same button leads the inline edit form's action row for completed / skipped sets. Icon: `note.text.badge.plus` (secondaryLabel) when the set has no note, `note.text` (primary) when it does. Pending, not-yet-current sets have no button; an existing note is still shown and tappable.
+- **Editor**: `SessionNotesSheet` reused with title "Set {n} Note", prompt "A quick note about this set — a form cue, how it felt, the equipment. Plain text.", identifiers `set-notes-editor`, `set-notes-save-button`, `set-notes-cancel-button`. Saving calls `SessionStore.updateSetNotes(setId:notes:)` → `SessionRepository.updateSessionSetNotes`; whitespace-only input is normalized to nil (clears the note), `updated_at` is bumped and a `SessionSet` sync change is emitted. The note persists immediately — it is independent of set status and of completing the set.
+- **History**: `HistoryDetailView` set rows show the note as an italic caption under the set values (see `history-detail.md`). The JSON export already carried per-set `notes`; the session LMWF export now emits them too (see `data-model.md` → SessionSet).
+
+#### Tests
+- Unit (`SessionSetNotesTests`): `createFromPlan` copies planned set notes and leaves nil when absent; `updateSessionSetNotes` persists, trims, normalizes empty → nil and returns a `SessionSet` save change; a set added mid-workout has nil notes.
+- Unit (`SessionLMWFEncoderTests`): a set with a note encodes as `- 185 lbs x 8 @rest: 90s slow eccentric` and round-trips through `MarkdownParser` with `notes == "slow eccentric"`; a note without modifiers round-trips; newlines in a note collapse to spaces; `@` characters are dropped so the note cannot be read as a modifier.
+- E2E (`active-workout-focused.yaml`, "set note can be added to the current set"): tap `set-note-button`, type "Felt heavy" into `set-notes-editor`, tap `set-notes-save-button`, expect text "Felt heavy" on screen.
 
 ### Rest Timer
 - After set completion with rest seconds: rest timer or suggestion appears inline after the completed set
@@ -196,7 +231,8 @@ Changing a set's weight carries over to the remaining sets of that exercise that
 
 ### Exercise Editing
 - **Tap pencil icon** (top-right of exercise card header, 36x36 tap target, `.body` font) on exercise → opens Edit Exercise sheet with two tabs:
-  - **Form tab** (default): structured fields for name, equipment, notes, and an editable list of sets (weight/reps/time/rest fields, add set, delete set via swipe, reorder via drag). Each set row exposes a per-set rest input (seconds, `edit-set-rest-{index}`). Empty rest input means "no rest" (stored as NULL).
+  - **Form tab** (default): structured fields for name, equipment, notes, and an editable list of sets (weight/reps/time/rest fields, add set, delete set, reorder). Each set row exposes a per-set rest input (seconds, `edit-set-rest-{index}`). Empty rest input means "no rest" (stored as NULL).
+  - **Removing / reordering sets must be discoverable**: the Sets section header carries a standard **Edit** button (`edit-exercise-sets-edit-button`). Tapping it puts the list in edit mode, showing a delete handle and a drag handle on every set row; Done leaves edit mode. Swipe-to-delete and long-press drag keep working as shortcuts, but they are not the only way. Deleting a row removes that set on Save (a `.delete` change), including a logged set.
   - **Markdown tab**: TextEditor with exercise in LMWF format (`## Name`, `@type: equipment`, notes, `- weight x reps @rest: Ns`); parsed on save via MarkdownParser. Rest is round-tripped via the `@rest:` modifier on each set line, so switching between Form and Markdown preserves user-entered rest values.
 - **Sheet must display exercise data**: The edit sheet must always be pre-populated with the tapped exercise's current data (name, equipment, notes, sets). A blank or empty sheet is a bug — the sheet presentation must be bound directly to the exercise being edited.
 - **Segmented picker** (`edit-exercise-mode-picker`) toggles between Form and Markdown tabs
@@ -219,6 +255,7 @@ Changing a set's weight carries over to the remaining sets of that exercise that
 | Markdown view | `edit-exercise-markdown-view` | View |
 | Form validation error | `edit-exercise-form-error` | Text |
 | Add Set button | `edit-exercise-add-set` | Button |
+| Sets Edit/Done button (section header) | `edit-exercise-sets-edit-button` | Button |
 | Save button | `edit-exercise-save` | Button |
 | Cancel button | `edit-exercise-cancel` | Button |
 | Set weight field | `edit-set-weight-{index}` | TextField |
@@ -315,14 +352,17 @@ Renders individual sets with multiple visual states:
 - **Pending**: Shows target weight/reps (e.g., "135 lbs x 5"), neutral styling
 - **Current (active form)**: Blue highlight, weight/reps input fields pre-filled with target values, Skip and Complete buttons. Uses consistent padding (spacingXS vertical, spacingSM horizontal) matching other set rows. Larger fonts (.title3.monospacedDigit() for inputs) and 44pt minimum tap targets. Layout is two rows: top row has inputs + skip button, bottom row has a full-width "Complete Set" button to separate it from skip and provide a large tap target. For per-side sets, a side label badge ("Left" or "Right") is displayed next to the set indicator, before the input fields.
   - **Stepper buttons**: Input fields are flanked by minus/plus stepper buttons (`minus.circle` / `plus.circle` icons) for quick adjustment during workouts. All values are clamped to a minimum of 0. Stepper buttons use `.secondaryLabel` color and `.callout` font size for reps/time, `.body` for weight.
-    - **Weight**: +/-5 for lbs, +/-2.5 for kg (unit-aware). Applied to main weight field and drop set weight fields.
-    - **Reps**: +/-1 per tap. Applied to main reps field and drop set reps fields.
-    - **Time**: +/-5 seconds per tap for targets under 90 seconds; +/-30 seconds per tap for targets of 90 seconds or more (coarser steps so long holds don't need a dozen taps). Applied to timed exercise input fields.
-  - **Target hint**: When a target exists, a "Target: 185 lbs x 5" hint line is always present in the layout to reserve its vertical space. It is only visible (opacity 1) when the user has changed weight or reps from the target values; otherwise it is hidden (opacity 0). This prevents the "Complete Set" button from jumping when the hint appears or disappears.
+    - **Weight**: the user's Weight Step setting — 2.5 or 5 lbs, mapped to 1.25 or 2.5 kg for kg sets (see `settings.md`). Applied to the main weight field, the inline edit form, and drop set weight fields.
+    - **Reps**: +/-1 per tap. Applied to the main reps field, the inline edit form, and drop set reps fields.
+    - **Time**: +/-5 seconds per tap for targets under 90 seconds; +/-30 seconds per tap for targets of 90 seconds or more (coarser steps so long holds don't need a dozen taps). Applied to timed exercise input fields and the inline edit form.
+    - The stepper + field unit is the shared `StepperTextField` view (`Views/Shared/StepperTextField.swift`).
+  - **Keyboard accessory bar (GH #524)**: while any stepper field has the keyboard up, a bar above the keyboard offers quick-adjust chips plus a trailing **Done** that dismisses the keyboard. Chips apply the same adjust helpers as the −/+ buttons (clamped at 0). Presets (`KeyboardAccessoryPresets`): weight −10 / −5 / +5 / +10 lbs or −5 / −2.5 / +2.5 / +5 kg by the set's unit; reps −1 / +1; time −0:30 / −0:15 / +0:15 / +0:30. Labels use a true minus sign and the field's own notation (`formattedWeight`, m:ss). Only the focused field's bar is shown. Applies to the current set, the inline edit form and drop-set entries. Unit (`SetRowStepperTests`): weight presets by unit, time/reps presets, label formatting.
+  - **Target hint**: When a target exists, a "Target: 185 lbs x 5" hint line is always present in the layout to reserve its vertical space. It is only visible (opacity 1) when the user has changed weight or reps from the target values; otherwise it is hidden (opacity 0). This prevents the "Complete Set" button from jumping when the hint appears or disappears. The set note (GH #524) shares this line — see "Set Notes".
 - **Up Next preview**: Compact single-line with "UP NEXT" label
 - **Completed**: Green background, shows actual values (weight + reps), "Tap to edit"
 - **Skipped**: Yellow/warning background, "Skipped", "Tap to edit"
-- **Editing (completed/skipped)**: Expanded form with Update button
+- **Editing (completed/skipped)**: Expanded two-row form (stepped inputs; note / menu / cancel / save actions)
+- **Set note line** (any state): italic caption under the values when `set.notes` is non-empty; see "Set Notes" above
 
 ### Set Data Display Requirements
 

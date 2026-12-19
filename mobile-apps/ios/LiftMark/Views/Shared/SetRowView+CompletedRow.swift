@@ -91,24 +91,41 @@ extension SetRowView {
 
     // MARK: - Inline Edit (completed/skipped sets)
 
+    /// Two rows: the editable fields (with steppers) above, the actions below.
+    /// With steppers the fields no longer share a line with the buttons on an
+    /// iPhone-width row.
     @ViewBuilder
     private var inlineEditContent: some View {
+        VStack(alignment: .leading, spacing: LiftMarkTheme.spacingSM) {
+            inlineEditFields
+            inlineEditActions
+        }
+    }
+
+    /// Leading slot in the actions row: the set-note button (GH #524) sits
+    /// opposite the save/cancel controls.
+    @ViewBuilder
+    var inlineEditLeadingAccessory: some View {
+        setNoteButton
+    }
+
+    @ViewBuilder
+    private var inlineEditFields: some View {
         HStack(alignment: .textFieldCenter, spacing: LiftMarkTheme.spacingSM) {
             if showsWeightField {
-                VStack(alignment: .center, spacing: 2) {
-                    Text("Weight\(weightUnitLabel)")
-                        .font(.lmCaption2)
-                        .foregroundStyle(LiftMarkTheme.secondaryLabel)
-                    TextField("--", text: $weightText)
-                        #if os(iOS)
-                        .keyboardType(.decimalPad)
-                        #endif
-                        .font(.lmBody.monospacedDigit())
-                        .multilineTextAlignment(.center)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 80)
-                        .alignmentGuide(.textFieldCenter) { dims in dims[VerticalAlignment.center] }
-                }
+                StepperTextField(
+                    title: "Weight\(weightUnitLabel)",
+                    text: $weightText,
+                    keyboardType: .decimalPad,
+                    fieldWidth: 80,
+                    inputFont: .lmBody,
+                    buttonFont: .lmCallout,
+                    decrementLabel: "Decrease weight by \(formatWeight(weightStepIncrement))",
+                    incrementLabel: "Increase weight by \(formatWeight(weightStepIncrement))",
+                    onDecrement: { adjustWeight(by: -weightStepIncrement) },
+                    onIncrement: { adjustWeight(by: weightStepIncrement) },
+                    accessory: weightKeyboardAccessory { adjustWeight(by: $0) }
+                )
 
                 // Show × separator only for non-timed sets (weighted reps)
                 if set.entries.first?.target?.time == nil {
@@ -126,39 +143,46 @@ extension SetRowView {
 
             // Reps field — only for non-timed sets
             if set.entries.first?.target?.time == nil {
-                VStack(alignment: .center, spacing: 2) {
-                    Text("Reps")
-                        .font(.lmCaption2)
-                        .foregroundStyle(LiftMarkTheme.secondaryLabel)
-                    TextField("--", text: $repsText)
-                        #if os(iOS)
-                        .keyboardType(.numberPad)
-                        #endif
-                        .font(.lmBody.monospacedDigit())
-                        .multilineTextAlignment(.center)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 60)
-                        .alignmentGuide(.textFieldCenter) { dims in dims[VerticalAlignment.center] }
-                }
+                StepperTextField(
+                    title: "Reps",
+                    text: $repsText,
+                    keyboardType: .numberPad,
+                    fieldWidth: 60,
+                    inputFont: .lmBody,
+                    buttonFont: .lmCallout,
+                    decrementLabel: "Decrease reps by 1",
+                    incrementLabel: "Increase reps by 1",
+                    onDecrement: { adjustReps(by: -1) },
+                    onIncrement: { adjustReps(by: 1) },
+                    accessory: repsKeyboardAccessory { adjustReps(by: $0) }
+                )
             }
 
             // Time input — editable for timed sets in inline edit
             if set.entries.first?.actual?.time != nil || set.entries.first?.target?.time != nil {
-                VStack(alignment: .center, spacing: 2) {
-                    Text("Time (m:ss)")
-                        .font(.lmCaption2)
-                        .foregroundStyle(LiftMarkTheme.secondaryLabel)
-                    TextField("--", text: $timeText)
-                        #if os(iOS)
-                        .keyboardType(.numbersAndPunctuation)
-                        #endif
-                        .font(.lmBody.monospacedDigit())
-                        .multilineTextAlignment(.center)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 88)
-                        .alignmentGuide(.textFieldCenter) { dims in dims[VerticalAlignment.center] }
-                }
+                StepperTextField(
+                    title: "Time (m:ss)",
+                    text: $timeText,
+                    keyboardType: .numbersAndPunctuation,
+                    fieldWidth: 88,
+                    inputFont: .lmBody,
+                    buttonFont: .lmCallout,
+                    decrementLabel: "Decrease time by \(timeStepSeconds) seconds",
+                    incrementLabel: "Increase time by \(timeStepSeconds) seconds",
+                    onDecrement: { adjustTime(by: -timeStepSeconds) },
+                    onIncrement: { adjustTime(by: timeStepSeconds) },
+                    accessory: timeKeyboardAccessory { adjustTime(by: $0) }
+                )
             }
+
+            Spacer()
+        }
+    }
+
+    @ViewBuilder
+    private var inlineEditActions: some View {
+        HStack(spacing: LiftMarkTheme.spacingSM) {
+            inlineEditLeadingAccessory
 
             Spacer()
 
@@ -191,24 +215,6 @@ extension SetRowView {
             }
             .accessibilityLabel("More set actions")
             .accessibilityHint("Mark as skipped or clear the log for this set")
-            .alignmentGuide(.textFieldCenter) { dims in dims[VerticalAlignment.center] }
-
-            // Update button
-            Button {
-                onSave(Double(weightText), Int(repsText), DurationFormat.parse(timeText))
-                isEditing = false
-            } label: {
-                Image(systemName: "checkmark")
-                    .font(.lmBody.bold())
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(LiftMarkTheme.primary)
-                    .clipShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Save changes")
-            .accessibilityHint("Updates this set with the edited values")
-            .alignmentGuide(.textFieldCenter) { dims in dims[VerticalAlignment.center] }
 
             // Cancel button
             Button {
@@ -225,7 +231,22 @@ extension SetRowView {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Cancel editing")
-            .alignmentGuide(.textFieldCenter) { dims in dims[VerticalAlignment.center] }
+
+            // Update button — primary action sits trailing
+            Button {
+                onSave(Double(weightText), Int(repsText), DurationFormat.parse(timeText))
+                isEditing = false
+            } label: {
+                Image(systemName: "checkmark")
+                    .font(.lmBody.bold())
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(LiftMarkTheme.primary)
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Save changes")
+            .accessibilityHint("Updates this set with the edited values")
         }
     }
 

@@ -286,6 +286,31 @@ final class SessionStore {
         }
     }
 
+    /// Update only the rest after one set of the active session (GH #524).
+    func updateSetRest(setId: String, restSeconds: Int?) {
+        do {
+            let changes = try repository.updateSessionSetRest(setId, restSeconds: restSeconds)
+            SyncChange.notifyAll(changes)
+            reloadActiveSession()
+        } catch {
+            lastError = error
+            Logger.shared.error(.database, "Failed to update set rest", error: error)
+        }
+    }
+
+    /// Update the note on one set of the active session (GH #524). Persists
+    /// immediately so the note survives backgrounding; empty input clears it.
+    func updateSetNotes(setId: String, notes: String?) {
+        do {
+            let changes = try repository.updateSessionSetNotes(setId, notes: notes)
+            SyncChange.notifyAll(changes)
+            reloadActiveSession()
+        } catch {
+            lastError = error
+            Logger.shared.error(.database, "Failed to update set notes", error: error)
+        }
+    }
+
     func updateExercise(exerciseId: String, name: String, notes: String?, equipmentType: String?) {
         do {
             let changes = try repository.updateSessionExercise(

@@ -54,41 +54,21 @@ extension SetRowView {
                 // Weight input — shown for weighted exercises, or when the user
                 // taps "add weight" on a reps-only/bodyweight set (GH #194).
                 if showsWeightField {
-                    VStack(alignment: .center, spacing: 2) {
-                        Text("Weight\(weightUnitLabel)")
-                            .font(.lmCaption2)
-                            .foregroundStyle(LiftMarkTheme.secondaryLabel)
-                        HStack(spacing: 2) {
-                            Button { adjustWeight(by: -weightStepIncrement) } label: {
-                                Image(systemName: "minus.circle")
-                                    .font(.lmBody)
-                                    .foregroundStyle(LiftMarkTheme.secondaryLabel)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Decrease weight by \(formatWeight(weightStepIncrement))")
-
-                            TextField("--", text: $weightText)
-                                #if os(iOS)
-                                .keyboardType(.decimalPad)
-                                #endif
-                                .font(.lmTitle3.monospacedDigit())
-                                .multilineTextAlignment(.center)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 72)
-                                .onChange(of: weightText) { _, newValue in
-                                    onWeightChanged?(newValue)
-                                }
-
-                            Button { adjustWeight(by: weightStepIncrement) } label: {
-                                Image(systemName: "plus.circle")
-                                    .font(.lmBody)
-                                    .foregroundStyle(LiftMarkTheme.secondaryLabel)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Increase weight by \(formatWeight(weightStepIncrement))")
-                        }
-                        .alignmentGuide(.textFieldCenter) { dims in dims[VerticalAlignment.center] }
-                    }
+                    StepperTextField(
+                        title: "Weight\(weightUnitLabel)",
+                        text: $weightText,
+                        keyboardType: .decimalPad,
+                        fieldWidth: 72,
+                        inputFont: .lmTitle3,
+                        buttonFont: .lmBody,
+                        decrementLabel: "Decrease weight by \(formatWeight(weightStepIncrement))",
+                        incrementLabel: "Increase weight by \(formatWeight(weightStepIncrement))",
+                        onDecrement: { adjustWeight(by: -weightStepIncrement) },
+                        onIncrement: { adjustWeight(by: weightStepIncrement) },
+                        onTextChange: { onWeightChanged?($0) },
+                        fieldIdentifier: "set-weight-field",
+                        accessory: weightKeyboardAccessory { adjustWeight(by: $0) }
+                    )
 
                     // Show × separator only when reps follow (not for weighted-timed sets)
                     if set.entries.first?.target?.time == nil {
@@ -105,74 +85,38 @@ extension SetRowView {
 
                 // Time input — for all timed exercises (including weighted-timed)
                 if set.entries.first?.target?.time != nil {
-                    VStack(alignment: .center, spacing: 2) {
-                        Text("Time (m:ss)")
-                            .font(.lmCaption2)
-                            .foregroundStyle(LiftMarkTheme.secondaryLabel)
-                        HStack(spacing: 2) {
-                            Button { adjustTime(by: -timeStepSeconds) } label: {
-                                Image(systemName: "minus.circle")
-                                    .font(.lmCallout)
-                                    .foregroundStyle(LiftMarkTheme.secondaryLabel)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Decrease time by \(timeStepSeconds) seconds")
-
-                            TextField("--", text: $timeText)
-                                #if os(iOS)
-                                .keyboardType(.numbersAndPunctuation)
-                                #endif
-                                .font(.lmTitle3.monospacedDigit())
-                                .multilineTextAlignment(.center)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 88)
-
-                            Button { adjustTime(by: timeStepSeconds) } label: {
-                                Image(systemName: "plus.circle")
-                                    .font(.lmCallout)
-                                    .foregroundStyle(LiftMarkTheme.secondaryLabel)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Increase time by \(timeStepSeconds) seconds")
-                        }
-                        .alignmentGuide(.textFieldCenter) { dims in dims[VerticalAlignment.center] }
-                    }
+                    StepperTextField(
+                        title: "Time (m:ss)",
+                        text: $timeText,
+                        keyboardType: .numbersAndPunctuation,
+                        fieldWidth: 88,
+                        inputFont: .lmTitle3,
+                        buttonFont: .lmCallout,
+                        decrementLabel: "Decrease time by \(timeStepSeconds) seconds",
+                        incrementLabel: "Increase time by \(timeStepSeconds) seconds",
+                        onDecrement: { adjustTime(by: -timeStepSeconds) },
+                        onIncrement: { adjustTime(by: timeStepSeconds) },
+                        fieldIdentifier: "set-time-field",
+                        accessory: timeKeyboardAccessory { adjustTime(by: $0) }
+                    )
                 }
 
                 // Reps input — only for non-timed exercises
                 if set.entries.first?.target?.time == nil {
-                    VStack(alignment: .center, spacing: 2) {
-                        Text("Reps")
-                            .font(.lmCaption2)
-                            .foregroundStyle(LiftMarkTheme.secondaryLabel)
-                        HStack(spacing: 2) {
-                            Button { adjustReps(by: -1) } label: {
-                                Image(systemName: "minus.circle")
-                                    .font(.lmCallout)
-                                    .foregroundStyle(LiftMarkTheme.secondaryLabel)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Decrease reps by 1")
-
-                            TextField("--", text: $repsText)
-                                #if os(iOS)
-                                .keyboardType(.numberPad)
-                                #endif
-                                .font(.lmTitle3.monospacedDigit())
-                                .multilineTextAlignment(.center)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 50)
-
-                            Button { adjustReps(by: 1) } label: {
-                                Image(systemName: "plus.circle")
-                                    .font(.lmCallout)
-                                    .foregroundStyle(LiftMarkTheme.secondaryLabel)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Increase reps by 1")
-                        }
-                        .alignmentGuide(.textFieldCenter) { dims in dims[VerticalAlignment.center] }
-                    }
+                    StepperTextField(
+                        title: "Reps",
+                        text: $repsText,
+                        keyboardType: .numberPad,
+                        fieldWidth: 50,
+                        inputFont: .lmTitle3,
+                        buttonFont: .lmCallout,
+                        decrementLabel: "Decrease reps by 1",
+                        incrementLabel: "Increase reps by 1",
+                        onDecrement: { adjustReps(by: -1) },
+                        onIncrement: { adjustReps(by: 1) },
+                        fieldIdentifier: "set-reps-field",
+                        accessory: repsKeyboardAccessory { adjustReps(by: $0) }
+                    )
                 }
 
                 Spacer()
@@ -203,12 +147,10 @@ extension SetRowView {
             // "+ Drop" button for drop sets
             if set.isDropset {
                 Button {
-                    // Auto-decrement weight by 5 lbs from previous entry
+                    // Pre-fill weight one coarse step below the previous entry (5 lbs / 2.5 kg)
                     let prevWeightStr = dropEntries.last?.weight ?? weightText
                     let prevWeight = Double(prevWeightStr) ?? 0
-                    let droppedWeight = max(0, prevWeight - 5)
-                    let newWeight = droppedWeight.truncatingRemainder(dividingBy: 1) == 0
-                        ? "\(Int(droppedWeight))" : String(format: "%.1f", droppedWeight)
+                    let newWeight = formatWeight(max(0, prevWeight - dropWeightDecrement))
 
                     // Pre-fill reps with remaining count (target - sum of entered reps)
                     let targetReps = set.entries.first?.target?.reps ?? 0
@@ -240,51 +182,59 @@ extension SetRowView {
                 .accessibilityHint("Adds another weight reduction entry to this drop set")
             }
 
-            // Middle row: target hint — always reserve space, show when values differ from target
-            if let target = targetHint {
-                Text(target)
-                    .font(.lmCaption)
-                    .foregroundStyle(LiftMarkTheme.tertiaryLabel)
-                    .opacity(valuesChangedFromTarget ? 1 : 0)
-            }
+            // Middle row: target hint (shown when values differ from target)
+            // and the set note (GH #524) share one reserved line, so a note
+            // never costs the row extra height.
+            currentSetHintLine
 
-            // Bottom row: complete button — hide for timed sets (completed via ExerciseTimerView Done)
-            if set.entries.first?.target?.time == nil {
-                Button {
-                    if set.isDropset && !dropEntries.isEmpty, let callback = onCompleteDropSet {
-                        // Build all entries: primary + drops
-                        let weightUnit = set.entries.first?.target?.weight?.unit
-                        var allEntries: [(weight: Double?, weightUnit: WeightUnit?, reps: Int?)] = [
-                            (weight: Double(weightText), weightUnit: weightUnit, reps: Int(repsText))
-                        ]
-                        for drop in dropEntries {
-                            allEntries.append(
-                                (weight: Double(drop.weight), weightUnit: weightUnit, reps: Int(drop.reps)))
-                        }
-                        callback(allEntries)
-                    } else {
-                        onComplete(Double(weightText), Int(repsText), DurationFormat.parse(timeText))
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "checkmark")
-                            .font(.lmFootnote.bold())
-                        Text("Complete Set")
-                            .font(.lmFootnote.bold())
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .contentShape(Capsule())
+            // Bottom row: [note button][Complete Set]. The complete button is
+            // hidden for timed sets (completed via ExerciseTimerView Done), so
+            // there the note button sits alone, leading.
+            HStack(spacing: LiftMarkTheme.spacingSM) {
+                setNoteButton
+                if set.entries.first?.target?.time == nil {
+                    completeSetButton
+                } else {
+                    Spacer()
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .controlSize(.small)
-                .tint(LiftMarkTheme.success)
-                .accessibilityIdentifier("set-complete-button")
-                .accessibilityLabel("Complete set \(setNumber)")
-                .accessibilityHint("Records this set with the entered weight and reps")
             }
         }
+    }
+
+    private var completeSetButton: some View {
+        Button {
+            if set.isDropset && !dropEntries.isEmpty, let callback = onCompleteDropSet {
+                // Build all entries: primary + drops
+                let weightUnit = set.entries.first?.target?.weight?.unit
+                var allEntries: [(weight: Double?, weightUnit: WeightUnit?, reps: Int?)] = [
+                    (weight: Double(weightText), weightUnit: weightUnit, reps: Int(repsText))
+                ]
+                for drop in dropEntries {
+                    allEntries.append(
+                        (weight: Double(drop.weight), weightUnit: weightUnit, reps: Int(drop.reps)))
+                }
+                callback(allEntries)
+            } else {
+                onComplete(Double(weightText), Int(repsText), DurationFormat.parse(timeText))
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark")
+                    .font(.lmFootnote.bold())
+                Text("Complete Set")
+                    .font(.lmFootnote.bold())
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .controlSize(.small)
+        .tint(LiftMarkTheme.success)
+        .accessibilityIdentifier("set-complete-button")
+        .accessibilityLabel("Complete set \(setNumber)")
+        .accessibilityHint("Records this set with the entered weight and reps")
     }
 
 }
