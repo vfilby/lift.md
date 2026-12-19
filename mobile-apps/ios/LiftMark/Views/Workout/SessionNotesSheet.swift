@@ -10,17 +10,35 @@ import SwiftUI
 ///
 /// Plain free text, no tags or structured fields, per issue #91.
 struct SessionNotesSheet: View {
+    static let workoutPrompt = "Capture how this workout felt — energy, form cues, soreness, "
+        + "anything worth remembering. Plain text."
+    static let setPrompt = "A quick note about this set — a form cue, how it felt, the equipment. Plain text."
+
     let initialNotes: String?
     let onSave: (String?) -> Void
     let title: String
+    /// Helper copy shown above the editor.
+    let prompt: String
+    /// Accessibility identifier prefix (`{prefix}-editor`, `-save-button`,
+    /// `-cancel-button`) so the same sheet can back workout notes and per-set
+    /// notes (GH #524) without the E2E runner confusing them.
+    let identifierPrefix: String
 
     @State private var text: String
     @Environment(\.dismiss) private var dismiss
     @FocusState private var isFocused: Bool
 
-    init(initialNotes: String?, title: String = "Workout Notes", onSave: @escaping (String?) -> Void) {
+    init(
+        initialNotes: String?,
+        title: String = "Workout Notes",
+        prompt: String = SessionNotesSheet.workoutPrompt,
+        identifierPrefix: String = "session-notes",
+        onSave: @escaping (String?) -> Void
+    ) {
         self.initialNotes = initialNotes
         self.title = title
+        self.prompt = prompt
+        self.identifierPrefix = identifierPrefix
         self.onSave = onSave
         self._text = State(initialValue: initialNotes ?? "")
     }
@@ -28,8 +46,7 @@ struct SessionNotesSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: LiftMarkTheme.spacingSM) {
-                Text("Capture how this workout felt — energy, form cues, soreness, "
-                    + "anything worth remembering. Plain text.")
+                Text(prompt)
                     .font(.lmCaption)
                     .foregroundStyle(LiftMarkTheme.secondaryLabel)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -42,7 +59,7 @@ struct SessionNotesSheet: View {
                         RoundedRectangle(cornerRadius: LiftMarkTheme.cornerRadiusSM)
                             .stroke(LiftMarkTheme.tertiaryLabel, lineWidth: 1)
                     )
-                    .accessibilityIdentifier("session-notes-editor")
+                    .accessibilityIdentifier("\(identifierPrefix)-editor")
 
                 Spacer()
             }
@@ -56,7 +73,7 @@ struct SessionNotesSheet: View {
                     Button("Cancel") {
                         dismiss()
                     }
-                    .accessibilityIdentifier("session-notes-cancel-button")
+                    .accessibilityIdentifier("\(identifierPrefix)-cancel-button")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
@@ -64,7 +81,7 @@ struct SessionNotesSheet: View {
                         onSave(trimmed.isEmpty ? nil : trimmed)
                         dismiss()
                     }
-                    .accessibilityIdentifier("session-notes-save-button")
+                    .accessibilityIdentifier("\(identifierPrefix)-save-button")
                 }
             }
             .onAppear { isFocused = true }

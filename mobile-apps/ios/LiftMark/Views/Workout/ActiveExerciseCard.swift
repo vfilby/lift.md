@@ -17,6 +17,10 @@ struct ActiveExerciseCard: View {
     let onDismissRest: () -> Void
     /// Hold timer of the given timed set was started/resumed (GH #435).
     let onStartTimedSet: (String) -> Void
+    /// One-tap "Add Set" — clone the last set onto the end (GH #524).
+    let onAddSet: () -> Void
+    /// Per-set note saved from the set row (setIndex, note) (GH #524).
+    let onSaveSetNote: (Int, String?) -> Void
     var restTimerGeneration: Int = 0
 
     @State private var currentWeightText: String = ""
@@ -200,8 +204,11 @@ struct ActiveExerciseCard: View {
                         } : nil,
                         suggestedWeight: ActiveWorkoutViewModel.suggestedWeight(
                             forSetAt: setIndex, in: exercise.sets,
-                            currentSetIndex: currentSetIndex, currentWeight: Double(currentWeightText))
+                            currentSetIndex: currentSetIndex, currentWeight: Double(currentWeightText)),
+                        onSaveNote: { onSaveSetNote(setIndex, $0) }
                     )
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("set-row-\(exerciseIndex)-\(setIndex)")
 
                     // Timed-exercise timer — pinned directly under the active set
                     // so the timer reads as part of that set rather than the
@@ -250,6 +257,11 @@ struct ActiveExerciseCard: View {
                         .accessibilityElement(children: .combine)
                         .accessibilityLabel("Rest \(rest) seconds between sets")
                     }
+                }
+
+                // Quick "Add Set" — after the last set, before the footer link (GH #524).
+                if ActiveWorkoutViewModel.addSetTemplate(cloning: exercise.sets) != nil {
+                    AddSetRow(exerciseIndex: exerciseIndex, action: onAddSet)
                 }
 
                 // YouTube search — bottom of expanded card

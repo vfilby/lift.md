@@ -184,6 +184,10 @@ tests:
       - action: waitFor
         target: "edit-exercise-add-set"
         timeout: 3000
+      # Sets header Edit button (delete / reorder affordance) should exist
+      - action: waitFor
+        target: "edit-exercise-sets-edit-button"
+        timeout: 3000
       # Switch to Markdown tab
       - action: tapText
         text: "Markdown"

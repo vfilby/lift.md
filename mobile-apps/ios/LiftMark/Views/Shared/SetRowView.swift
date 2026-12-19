@@ -32,6 +32,8 @@ struct SetRowView: View {
     /// weight field in place of the target. See
     /// `ActiveWorkoutViewModel.suggestedWeight(forSetAt:in:currentSetIndex:currentWeight:)`.
     var suggestedWeight: Double?
+    /// Save handler for the per-set note (GH #524). Nil hides note editing.
+    var onSaveNote: ((String?) -> Void)?
 
     // The input-field state below is non-private so the row-content helpers in
     // SetRowView+CurrentSet.swift, SetRowView+CompletedRow.swift, and
@@ -41,6 +43,8 @@ struct SetRowView: View {
     @State var repsText: String = ""
     @State var timeText: String = ""
     @State var isEditing = false
+    /// Set-note editor sheet is presented (GH #524).
+    @State var isEditingNote = false
     /// User tapped "add weight" on a set that started without a weight
     /// (reps-only / bodyweight). Reveals the weight field inline so a weight
     /// can be logged without editing the exercise definition (GH #194).
@@ -54,23 +58,31 @@ struct SetRowView: View {
             if isCurrent {
                 currentSetContent
             } else {
-                HStack(spacing: LiftMarkTheme.spacingSM) {
-                    // Set number indicator
-                    setIndicator
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: LiftMarkTheme.spacingSM) {
+                        // Set number indicator
+                        setIndicator
 
-                    // Side label for per-side sets (Left/Right) — between indicator and data
-                    if let side = set.side {
-                        Text(side.capitalized)
-                            .font(.lmCaption2)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(LiftMarkTheme.primary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(LiftMarkTheme.primary.opacity(0.1))
-                            .clipShape(Capsule())
+                        // Side label for per-side sets (Left/Right) — between indicator and data
+                        if let side = set.side {
+                            Text(side.capitalized)
+                                .font(.lmCaption2)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(LiftMarkTheme.primary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(LiftMarkTheme.primary.opacity(0.1))
+                                .clipShape(Capsule())
+                        }
+
+                        completedOrPendingContent
                     }
 
-                    completedOrPendingContent
+                    // Per-set note under the values (GH #524). Hidden while
+                    // the inline edit form is open — its note button takes over.
+                    if !isEditing {
+                        setNoteLine
+                    }
                 }
             }
         }
@@ -78,6 +90,9 @@ struct SetRowView: View {
         .padding(.horizontal, LiftMarkTheme.spacingSM)
         .background(isCurrent ? LiftMarkTheme.primary.opacity(0.05) : Color.clear)
         .clipShape(RoundedRectangle(cornerRadius: LiftMarkTheme.cornerRadiusSM))
+        .sheet(isPresented: $isEditingNote) {
+            setNoteSheet()
+        }
         .onAppear {
             let target = set.entries.first?.target
             let actual = set.entries.first?.actual
@@ -210,6 +225,14 @@ struct SetRowView: View {
             return tier >= 5.0 ? 2.5 : 1.25
         }
         return tier
+    }
+
+    /// Weight pre-filled for a new drop entry comes down one coarse step from
+    /// the previous entry: 5 lbs or 2.5 kg, matching the unit being lifted.
+    var dropWeightDecrement: Double { Self.dropWeightDecrement(for: effectiveWeightUnit) }
+
+    static func dropWeightDecrement(for unit: WeightUnit) -> Double {
+        unit == .kg ? 2.5 : 5
     }
 
     /// Adjusts the main weight field by the given delta, clamped to 0.

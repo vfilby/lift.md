@@ -71,6 +71,7 @@ Detailed view of a completed workout session showing date/time, stats, exercises
 - Numbered exercises with name + optional equipment type
 - Supersets: purple SUPERSET capsule badge + group name + individual exercise names, interleaved sets
 - Each set: status badge (green ✓ for completed, yellow − for skipped) + weight x reps or "Skipped"
+- A set note (`SessionSet.notes`, GH #524), when present, renders as an italic secondary caption line directly under the set's values
 
 ### Exercise Trend (inline, per exercise)
 

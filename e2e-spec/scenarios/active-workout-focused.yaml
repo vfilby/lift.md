@@ -186,6 +186,39 @@ tests:
         target: "active-workout-screen"
         assertion: "toBeVisible"
 
+  # GH #524: one tap appends a set cloned from the exercise's last set.
+  # Bench Press (exercise 0) has 3 planned sets, so the clone is row index 3.
+  - name: "add set appends a cloned set"
+    steps:
+      - action: waitFor
+        target: "add-set-button-0"
+        timeout: 5000
+      - action: tap
+        target: "add-set-button-0"
+      - action: waitFor
+        target: "set-row-0-3"
+        timeout: 5000
+
+  # GH #524: a note can be attached to the current set from its row.
+  - name: "set note can be added to the current set"
+    steps:
+      - action: waitFor
+        target: "set-note-button"
+        timeout: 5000
+      - action: tap
+        target: "set-note-button"
+      - action: waitFor
+        target: "set-notes-editor"
+        timeout: 5000
+      - action: typeText
+        target: "set-notes-editor"
+        value: "Felt heavy"
+      - action: tap
+        target: "set-notes-save-button"
+      - action: waitForText
+        text: "Felt heavy"
+        timeout: 5000
+
   - name: "finish workout shows summary screen"
     steps:
       # The finish → confirm-dialog → summary hop is the historically flakiest
