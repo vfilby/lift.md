@@ -195,8 +195,10 @@ enum PlanEditError: Error, Equatable {
   also wrapped in `#if canImport(FoundationModels, _version: 2.0)` (the iOS 27 SDK's module
   version): a build made with an older SDK compiles a stand-in that always reports
   `.unavailable("Apple Private Cloud Compute needs a build made with the iOS 27 SDK.")`, so
-  CI on Xcode 26 and local Xcode 27 builds share one source tree. GitHub's macOS runners do
-  not yet ship Xcode 27; until they do, TestFlight builds from CI cannot use PCC. `availability()` maps
+  one source tree still builds on Xcode 26. CI and the TestFlight release pipeline build on
+  GitHub's `xcode-27` runner (Xcode 27.2, iOS 27 SDK), so shipped builds contain the real
+  engine; `BuildSDKTests.testBuiltWithIOS27SDK` fails any test run compiled against an older
+  SDK so a toolchain regression can't silently ship the stand-in again (GH #460). `availability()` maps
   `PrivateCloudComputeLanguageModel.availability`: `.available` → `.available`;
   `.unavailable(reason)` → `.unavailable` with a reason string per case. The iOS 27 SDK
   defines only `deviceNotEligible` and `systemNotReady` for PCC (the "Apple Intelligence not

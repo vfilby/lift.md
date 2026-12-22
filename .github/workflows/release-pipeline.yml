@@ -19,7 +19,7 @@ permissions:
 jobs:
   test-unit:
     name: Unit tests
-    runs-on: macos-26
+    runs-on: xcode-27
     defaults:
       run:
         shell: bash --noprofile --norc -eo pipefail {0}
@@ -36,8 +36,8 @@ jobs:
           # The baseline was burned down to zero (GH #351); lint runs clean.
           swiftlint lint --strict --reporter github-actions-logging
 
-      - name: Select Xcode 26.6
-        run: sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
 
       - name: Install XcodeGen
         run: |
@@ -77,7 +77,7 @@ jobs:
             -scheme LiftMark \
             -project LiftMark.xcodeproj \
             -only-testing:LiftMarkTests \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' \
+            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=latest' \
             -resultBundlePath TestResults.xcresult \
             | xcpretty
 
@@ -102,7 +102,7 @@ jobs:
   deploy-alpha:
     name: Deploy to TestFlight Beta
     needs: test-ui
-    runs-on: macos-26
+    runs-on: xcode-27
     permissions:
       contents: write
     defaults:
@@ -123,8 +123,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Select Xcode 26.6
-        run: sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
 
       - name: Install XcodeGen
         run: |

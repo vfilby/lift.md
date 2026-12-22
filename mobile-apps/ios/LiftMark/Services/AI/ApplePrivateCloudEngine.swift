@@ -1,10 +1,11 @@
 import Foundation
 
 // The Private Cloud Compute model ships in the iOS 27 SDK (FoundationModels
-// module version 2.x). Builds made with an older SDK (CI runners still on
-// Xcode 26) get a stand-in engine that always reports itself unavailable, so
-// the rest of the feature compiles and the selector falls through to the
-// LiftMark cloud engine exactly as it does on devices that can't run PCC.
+// module version 2.x). Builds made with an older SDK (Xcode 26) get a stand-in
+// engine that always reports itself unavailable, so the rest of the feature
+// compiles and the selector falls through to the LiftMark cloud engine exactly
+// as it does on devices that can't run PCC. CI builds on Xcode 27, and
+// BuildSDKTests fails any test run that compiled the stand-in (GH #460).
 #if canImport(FoundationModels, _version: 2.0)
 import FoundationModels
 

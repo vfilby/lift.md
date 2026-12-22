@@ -29,7 +29,7 @@ jobs:
   build-and-test:
     needs: changes
     if: needs.changes.outputs.ios == 'true'
-    runs-on: macos-26
+    runs-on: xcode-27
     defaults:
       run:
         shell: bash --noprofile --norc -eo pipefail {0}
@@ -48,8 +48,8 @@ jobs:
           # The baseline was burned down to zero (GH #351); lint runs clean.
           swiftlint lint --strict --reporter github-actions-logging
 
-      - name: Select Xcode 26.6
-        run: sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
 
       - name: Install XcodeGen
         run: |
@@ -87,7 +87,7 @@ jobs:
           xcodebuild build \
             -scheme LiftMark \
             -project LiftMark.xcodeproj \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' \
+            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=latest' \
             | xcpretty
 
       # PR gate runs the Smoke test plan: the full unit suite plus a render-only
@@ -100,7 +100,7 @@ jobs:
             -scheme LiftMark \
             -project LiftMark.xcodeproj \
             -testPlan Smoke \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' \
+            -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=latest' \
             -resultBundlePath TestResults.xcresult \
             | xcpretty
 
