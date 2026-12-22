@@ -195,10 +195,13 @@ enum PlanEditError: Error, Equatable {
   also wrapped in `#if canImport(FoundationModels, _version: 2.0)` (the iOS 27 SDK's module
   version): a build made with an older SDK compiles a stand-in that always reports
   `.unavailable("Apple Private Cloud Compute needs a build made with the iOS 27 SDK.")`, so
-  one source tree still builds on Xcode 26. CI and the TestFlight release pipeline build on
-  GitHub's `xcode-27` runner (Xcode 27.2, iOS 27 SDK), so shipped builds contain the real
-  engine; `BuildSDKTests.testBuiltWithIOS27SDK` fails any test run compiled against an older
-  SDK so a toolchain regression can't silently ship the stand-in again (GH #460). `availability()` maps
+  one source tree still builds on Xcode 26. The TestFlight archive job
+  (`release-pipeline.yml` `deploy-alpha`) runs on GitHub's `xcode-27` runner (Xcode 27.2,
+  iOS 27 SDK), so shipped builds contain the real engine; its "Verify archive was built with
+  the iOS 27+ SDK" step fails the release before upload if the archived app's `DTSDKName` is
+  older than `iphoneos27` (GH #460). Simulator-based CI (PR, nightly, beta E2E) stays on
+  `macos-26` / Xcode 26 until actions/runner-images#15553 (a booted simulator overloads the
+  `xcode-27` runner) is fixed, so those jobs exercise the stand-in. `availability()` maps
   `PrivateCloudComputeLanguageModel.availability`: `.available` → `.available`;
   `.unavailable(reason)` → `.unavailable` with a reason string per case. The iOS 27 SDK
   defines only `deviceNotEligible` and `systemNotReady` for PCC (the "Apple Intelligence not
