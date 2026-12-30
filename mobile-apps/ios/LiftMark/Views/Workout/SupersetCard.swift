@@ -15,6 +15,10 @@ struct SupersetCard: View {
     let onDismissRest: () -> Void
     /// Hold timer of the given timed set was started/resumed (GH #435).
     let onStartTimedSet: (String) -> Void
+    /// One-tap "Add Set" for a member exercise (exerciseIndex) (GH #524).
+    let onAddSet: (Int) -> Void
+    /// Per-set note saved from a set row (exerciseIndex, setIndex, note) (GH #524).
+    let onSaveSetNote: (Int, Int, String?) -> Void
     var restTimerGeneration: Int = 0
 
     /// Weight text from the currently editing set, captured so the inline
@@ -208,8 +212,11 @@ struct SupersetCard: View {
                             forSetAt: item.setIndex, in: item.exercise.sets,
                             currentSetIndex: firstPending?.exerciseIndex == item.exerciseIndex
                                 ? firstPending?.setIndex : nil,
-                            currentWeight: Double(currentWeightText))
+                            currentWeight: Double(currentWeightText)),
+                        onSaveNote: { onSaveSetNote(item.exerciseIndex, item.setIndex, $0) }
                     )
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("set-row-\(item.exerciseIndex)-\(item.setIndex)")
 
                     // Timed-exercise timer — pinned directly under the active
                     // set, identical to ActiveExerciseCard. Without this block
@@ -233,6 +240,17 @@ struct SupersetCard: View {
                     // otherwise (#212).
                     if let triggerId = restTimerSetId, item.set.id == triggerId {
                         restTimer
+                    }
+                }
+
+                // Quick "Add Set" per member — members have no pencil button
+                // of their own, so this is their only in-card way to add a set
+                // (GH #524).
+                ForEach(children, id: \.exercise.id) { child in
+                    if ActiveWorkoutViewModel.addSetTemplate(cloning: child.exercise.sets) != nil {
+                        AddSetRow(exerciseName: child.exercise.exerciseName, exerciseIndex: child.exerciseIndex) {
+                            onAddSet(child.exerciseIndex)
+                        }
                     }
                 }
 
