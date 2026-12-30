@@ -1,6 +1,7 @@
 @preconcurrency import XCTest
 import UIKit
 @preconcurrency import Foundation
+import notify
 
 /// Global multiplier for every UI-test timeout. Set the `UITEST_TIMEOUT_SCALE`
 /// environment variable on slow runners (e.g. an Intel CI box, where simulator
@@ -21,6 +22,52 @@ enum UITestTiming {
 
     /// Scale a base timeout (seconds) by the configured factor.
     static func scaled(_ base: TimeInterval) -> TimeInterval { base * scale }
+}
+
+/// Stops the app between launches without going through XCTest's `terminate()`.
+///
+/// `XCUIApplication.terminate()` — and the implicit terminate inside `launch()`
+/// when a previous instance is still running — gives up after ~60 s if the
+/// simulator is slow to report the old process gone, and records an
+/// uncatchable "Failed to terminate <bundle>:<pid>" failure against whichever
+/// test is launching. On a loaded CI host that fires right after simulator boot
+/// even though the process has already exited (nightly 2026-12-18). So the
+/// Debug app exits on a Darwin notification instead, and every test ends by
+/// posting it: the next `launch()` then has nothing to terminate. See
+/// e2e-spec/runners/xcuitest/README.md, "Process teardown between tests".
+enum UITestKill {
+    /// Must match `LiftMarkApp.uiTestKillNotification`.
+    static let notification = "com.eff3.liftmark.native-ios.uitest.kill"
+
+    /// Post the kill notification and wait for the app to exit.
+    ///
+    /// Returns true when the app reached `.notRunning` within `timeout`. A
+    /// suspended background app cannot hear the notification, so it is brought
+    /// to the foreground first. Does not fall back to `terminate()` — callers
+    /// that need a guarantee use `ensureNotRunning(_:)`; the kill-switch test
+    /// asserts on this result directly.
+    static func post(to app: XCUIApplication, timeout: TimeInterval) -> Bool {
+        let state = app.state
+        guard state != .notRunning else { return true }
+        if state != .runningForeground { app.activate() }
+        let started = Date()
+        notify_post(notification)
+        let exited = app.wait(for: .notRunning, timeout: timeout)
+        NSLog("[UITestKill] exited=\(exited) in %.2fs (state was \(state.rawValue))",
+              Date().timeIntervalSince(started))
+        return exited
+    }
+
+    /// Best-effort teardown: kill via the notification, and only if that did
+    /// not work fall back to XCTest's own `terminate()` (which may itself
+    /// record "Failed to terminate" on a stalled simulator — the case this
+    /// helper exists to avoid). No-op when the app is not running, so it is
+    /// safe after the app host was SIGKILL'd under memory pressure.
+    static func ensureNotRunning(_ app: XCUIApplication) {
+        if post(to: app, timeout: UITestTiming.scaled(15)) { return }
+        NSLog("[UITestKill] kill notification did not stop the app; falling back to terminate()")
+        app.terminate()
+    }
 }
 
 /// Maps YAML E2E actions to XCUITest API calls.
@@ -51,19 +98,12 @@ class ActionAdapter {
         self.fixturesPath = fixturesPath
     }
 
-    /// Terminate the app only when there is a live process to terminate.
-    ///
-    /// Under iOS 26 memory pressure the app host can be SIGKILL'd before a
-    /// `newInstance` relaunch runs. Calling `XCUIApplication.terminate()` on an
-    /// already-dead process makes XCTest record a "Failed to terminate …:0"
-    /// failure (pid resolves to 0). `terminate()` is non-throwing, so a tryCatch
-    /// can't swallow it — gating on `app.state` is the only way to avoid the
-    /// spurious failure. Skipping the call when not running is harmless: the goal
-    /// of terminate here is purely to guarantee a fresh process before relaunch.
+    /// Stop the app before a `newInstance` relaunch so `launch()` never has to
+    /// terminate a live process (see `UITestKill`). No-op when the app host was
+    /// already SIGKILL'd under iOS 26 memory pressure — calling `terminate()`
+    /// on a dead process is one way to get a "Failed to terminate …:0" failure.
     private func terminateIfRunning() {
-        if app.state != .notRunning {
-            app.terminate()
-        }
+        UITestKill.ensureNotRunning(app)
     }
 
     // MARK: - Public

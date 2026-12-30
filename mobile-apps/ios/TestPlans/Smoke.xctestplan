@@ -32,7 +32,8 @@
     {
       "selectedTests" : [
         "LiftMarkUITests\/testSmoke()",
-        "LiftMarkUITests\/testTabs()"
+        "LiftMarkUITests\/testTabs()",
+        "UITestKillSwitchTests\/testKillSwitchExitsAppPromptly()"
       ],
       "target" : {
         "containerPath" : "container:LiftMark.xcodeproj",

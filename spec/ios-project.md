@@ -146,6 +146,13 @@ xcodebuild test \
 
 The YAML scenario files and fixtures must be included in the UI test bundle's resources (via "Copy Bundle Resources" build phase or resource references in the project).
 
+Between tests the suite never relies on XCTest's `terminate()` (nor the implicit
+terminate inside `launch()`), which stalls and records a spurious
+"Failed to terminate" failure on slow simulators. Instead each test's `tearDown`
+posts the Darwin notification `com.eff3.liftmark.native-ios.uitest.kill`, which
+a Debug build of the app answers with `_exit(0)`. See "Process teardown between
+tests (kill switch)" in `e2e-spec/runners/xcuitest/README.md`.
+
 ### Build Validation
 
 Before any release:

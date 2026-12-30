@@ -48,67 +48,41 @@ extension SetRowView {
     // MARK: - Drop Entry Inputs
 
     private func dropWeightControls(index: Int) -> some View {
-        HStack(spacing: 2) {
-            Button { adjustDropWeight(index: index, by: -weightStepIncrement) } label: {
-                Image(systemName: "minus.circle")
-                    .font(.lmBody)
-                    .foregroundStyle(LiftMarkTheme.secondaryLabel)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Decrease drop \(index + 1) weight by \(formatWeight(weightStepIncrement))")
-
-            TextField("--", text: Binding(
+        StepperTextField(
+            title: nil,
+            text: Binding(
                 get: { dropEntries[index].weight },
                 set: { dropEntries[index].weight = $0 }
-            ))
-            #if os(iOS)
-            .keyboardType(.decimalPad)
-            #endif
-            .font(.lmBody.monospacedDigit())
-            .multilineTextAlignment(.center)
-            .textFieldStyle(.roundedBorder)
-            .frame(width: 72)
-
-            Button { adjustDropWeight(index: index, by: weightStepIncrement) } label: {
-                Image(systemName: "plus.circle")
-                    .font(.lmBody)
-                    .foregroundStyle(LiftMarkTheme.secondaryLabel)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Increase drop \(index + 1) weight by \(formatWeight(weightStepIncrement))")
-        }
+            ),
+            keyboardType: .decimalPad,
+            fieldWidth: 72,
+            inputFont: .lmBody,
+            buttonFont: .lmBody,
+            decrementLabel: "Decrease drop \(index + 1) weight by \(formatWeight(weightStepIncrement))",
+            incrementLabel: "Increase drop \(index + 1) weight by \(formatWeight(weightStepIncrement))",
+            onDecrement: { adjustDropWeight(index: index, by: -weightStepIncrement) },
+            onIncrement: { adjustDropWeight(index: index, by: weightStepIncrement) },
+            accessory: weightKeyboardAccessory { adjustDropWeight(index: index, by: $0) }
+        )
     }
 
     private func dropRepsControls(index: Int) -> some View {
-        HStack(spacing: 2) {
-            Button { adjustDropReps(index: index, by: -1) } label: {
-                Image(systemName: "minus.circle")
-                    .font(.lmCallout)
-                    .foregroundStyle(LiftMarkTheme.secondaryLabel)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Decrease drop \(index + 1) reps by 1")
-
-            TextField("--", text: Binding(
+        StepperTextField(
+            title: nil,
+            text: Binding(
                 get: { dropEntries[index].reps },
                 set: { dropEntries[index].reps = $0 }
-            ))
-            #if os(iOS)
-            .keyboardType(.numberPad)
-            #endif
-            .font(.lmBody.monospacedDigit())
-            .multilineTextAlignment(.center)
-            .textFieldStyle(.roundedBorder)
-            .frame(width: 50)
-
-            Button { adjustDropReps(index: index, by: 1) } label: {
-                Image(systemName: "plus.circle")
-                    .font(.lmCallout)
-                    .foregroundStyle(LiftMarkTheme.secondaryLabel)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Increase drop \(index + 1) reps by 1")
-        }
+            ),
+            keyboardType: .numberPad,
+            fieldWidth: 50,
+            inputFont: .lmBody,
+            buttonFont: .lmCallout,
+            decrementLabel: "Decrease drop \(index + 1) reps by 1",
+            incrementLabel: "Increase drop \(index + 1) reps by 1",
+            onDecrement: { adjustDropReps(index: index, by: -1) },
+            onIncrement: { adjustDropReps(index: index, by: 1) },
+            accessory: repsKeyboardAccessory { adjustDropReps(index: index, by: $0) }
+        )
     }
 
     // MARK: - Drop Entry Adjustment

@@ -1,4 +1,7 @@
 import SwiftUI
+#if DEBUG
+import notify
+#endif
 
 @main
 struct LiftMarkApp: App {
@@ -46,6 +49,7 @@ struct LiftMarkApp: App {
         }
 
         #if DEBUG
+        Self.installUITestKillSwitch()
         // Before the poller is built so its initial pending count sees the row.
         Self.seedInboxItemFromLaunchArgs()
         #endif
@@ -323,6 +327,30 @@ struct LiftMarkApp: App {
     }
 
     private static let isRunningTests = NSClassFromString("XCTestCase") != nil
+
+    #if DEBUG
+    /// Darwin notification the UI-test runner posts to stop the app between
+    /// tests (`UITestKill` in e2e-spec/runners/xcuitest/ActionAdapter.swift).
+    static let uiTestKillNotification = "com.eff3.liftmark.native-ios.uitest.kill"
+
+    /// UI-test kill switch. XCTest's `terminate()` — and the implicit terminate
+    /// inside `XCUIApplication.launch()` when a previous instance is still up —
+    /// gives up after ~60 s when a loaded simulator is slow to report the old
+    /// process gone, and records an uncatchable "Failed to terminate" failure
+    /// against whichever test is launching (nightly 2026-12-18). The runner
+    /// therefore ends every test by posting this notification; exiting at once
+    /// means the next `launch()` never has anything to terminate. Debug-only:
+    /// Release builds never register the listener. Delivered on a global queue
+    /// so a busy main thread cannot delay the exit; `_exit` is what SIGKILL
+    /// (the old `terminate()`) already amounted to. See
+    /// e2e-spec/runners/xcuitest/README.md, "Process teardown between tests".
+    private static func installUITestKillSwitch() {
+        var token: Int32 = 0
+        notify_register_dispatch(uiTestKillNotification, &token, .global()) { @Sendable _ in
+            _exit(0)
+        }
+    }
+    #endif
 
     /// Layer-3 e2e gate (GH #137). UI tests are network-isolated by default;
     /// `--live-backend` re-enables the auth/inbox/outbox network paths so a
