@@ -34,9 +34,15 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TRUST="$DIR/github-oidc-trust-$STAGE.json"
 PERMS="$DIR/github-oidc-perms-$STAGE.json"
 
-echo "==> SSO login (profile: $PROFILE)"
-aws sso login --profile "$PROFILE"
 export AWS_PROFILE="$PROFILE"
+# Reuse an existing SSO session; only log in (device code, no browser) when
+# it's missing or expired.
+if aws sts get-caller-identity >/dev/null 2>&1; then
+  echo "==> reusing SSO session (profile: $PROFILE)"
+else
+  echo "==> SSO login (profile: $PROFILE)"
+  aws sso login --profile "$PROFILE" --no-browser --use-device-code
+fi
 
 echo "==> verifying we are in account $ACCT"
 GOT="$(aws sts get-caller-identity --query Account --output text)"

@@ -201,4 +201,53 @@ final class SessionLMWFEncoderTests: XCTestCase {
         XCTAssertTrue(parsed.success)
         XCTAssertEqual(parsed.data?.exercises.first?.sets.first?.targetTime, 60)
     }
+
+    // MARK: - Set Notes (GH #524)
+
+    private func sessionWithSetNote(_ note: String?, rest: Int? = 90) -> WorkoutSession {
+        let set = SessionSet(
+            id: "s1", sessionExerciseId: "ex1", orderIndex: 0,
+            targetWeight: 185, targetWeightUnit: .lbs, targetReps: 8,
+            restSeconds: rest,
+            actualWeight: 185, actualWeightUnit: .lbs, actualReps: 8,
+            status: .completed, notes: note
+        )
+        let exercise = SessionExercise(
+            id: "ex1", workoutSessionId: "sess1", exerciseName: "Bench Press", orderIndex: 0, sets: [set])
+        return WorkoutSession(id: "sess1", name: "Push", date: "2026-12-18", exercises: [exercise], status: .completed)
+    }
+
+    func testSetNoteEmittedAfterModifiers() {
+        let out = SessionLMWFEncoder.encode(sessionWithSetNote("slow eccentric"))
+        XCTAssertTrue(out.contains("- 185 lbs x 8 @rest: 90s slow eccentric"), out)
+    }
+
+    func testSetNoteRoundTripsThroughParser() {
+        let lmwf = SessionLMWFEncoder.encode(sessionWithSetNote("slow eccentric"))
+        let parsed = MarkdownParser.parseWorkout(lmwf)
+        XCTAssertTrue(parsed.success, "\(parsed.errors)")
+        let set = parsed.data?.exercises.first?.sets.first
+        XCTAssertEqual(set?.notes, "slow eccentric")
+        XCTAssertEqual(set?.restSeconds, 90)
+        XCTAssertEqual(set?.targetReps, 8)
+    }
+
+    func testSetNoteWithoutModifiersRoundTrips() {
+        let lmwf = SessionLMWFEncoder.encode(sessionWithSetNote("felt heavy, RPE 9", rest: nil))
+        let parsed = MarkdownParser.parseWorkout(lmwf)
+        XCTAssertTrue(parsed.success, "\(parsed.errors)")
+        XCTAssertEqual(parsed.data?.exercises.first?.sets.first?.notes, "felt heavy, RPE 9")
+    }
+
+    func testSetNoteNewlinesCollapseAndAtSignStripped() {
+        let out = SessionLMWFEncoder.encode(sessionWithSetNote("grip slipped\non rep 6  @rest: 5s"))
+        XCTAssertTrue(out.contains("@rest: 90s grip slipped on rep 6 rest: 5s"), out)
+        let parsed = MarkdownParser.parseWorkout(out)
+        XCTAssertEqual(parsed.data?.exercises.first?.sets.first?.restSeconds, 90)
+    }
+
+    func testBlankSetNoteOmitted() {
+        let out = SessionLMWFEncoder.encode(sessionWithSetNote("  \n "))
+        XCTAssertTrue(out.contains("- 185 lbs x 8 @rest: 90s\n"), out)
+    }
 }

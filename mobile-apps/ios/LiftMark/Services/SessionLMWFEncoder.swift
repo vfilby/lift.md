@@ -128,7 +128,19 @@ enum SessionLMWFEncoder {
             return nil
         }
 
-        return "- " + tokens.joined(separator: " ") + modifierSuffix(for: set)
+        return "- " + tokens.joined(separator: " ") + modifierSuffix(for: set) + noteSuffix(for: set)
+    }
+
+    /// Per-set note as trailing text after the modifiers — the position the
+    /// parser captures as `notes` (GH #524). Collapsed to one line, and `@`
+    /// stripped so no part of the note can be read back as a modifier.
+    static func noteSuffix(for set: SessionSet) -> String {
+        guard let notes = set.notes else { return "" }
+        let flattened = notes
+            .replacingOccurrences(of: "@", with: "")
+            .split(whereSeparator: { $0.isWhitespace || $0.isNewline })
+            .joined(separator: " ")
+        return flattened.isEmpty ? "" : " " + flattened
     }
 
     /// Build the primary measurement tokens (weight, time/AMRAP/reps/distance) for a set line.

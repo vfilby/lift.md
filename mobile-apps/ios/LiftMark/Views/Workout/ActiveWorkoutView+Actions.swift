@@ -98,6 +98,34 @@ extension ActiveWorkoutView {
         )
     }
 
+    /// One-tap "Add Set" (GH #524): append a pending set cloned from the
+    /// exercise's last set. Same persistence path as the Edit Exercise sheet.
+    func addSet(exerciseIndex: Int) {
+        guard let session, exerciseIndex < session.exercises.count else { return }
+        let exercise = session.exercises[exerciseIndex]
+        guard let template = ActiveWorkoutViewModel.addSetTemplate(cloning: exercise.sets) else { return }
+        // Keep this card expanded: it now has a pending set the user asked for.
+        lastInteractedExerciseId = exercise.id
+        // Carry the inter-set rest onto the formerly-last set so the new set
+        // isn't run back to back with it.
+        if let rest = template.previousSetRest, let lastSet = exercise.sets.last {
+            sessionStore.updateSetRest(setId: lastSet.id, restSeconds: rest)
+        }
+        sessionStore.addSetToExercise(
+            exerciseId: exercise.id,
+            targetWeight: template.weight, targetWeightUnit: template.weightUnit,
+            targetReps: template.reps, targetTime: template.time, restSeconds: template.rest)
+        ActiveWorkoutViewModel.updateLiveActivity(session: sessionStore.activeSession, settings: settingsStore.settings)
+    }
+
+    /// Save a per-set note from the set row (GH #524). Independent of set status.
+    func saveSetNote(exerciseIndex: Int, setIndex: Int, notes: String?) {
+        guard let session, exerciseIndex < session.exercises.count else { return }
+        let exercise = session.exercises[exerciseIndex]
+        guard setIndex < exercise.sets.count else { return }
+        sessionStore.updateSetNotes(setId: exercise.sets[setIndex].id, notes: notes)
+    }
+
     func addExerciseFromMarkdown(_ markdown: String) {
         guard let parsed = ActiveWorkoutViewModel.parseExerciseFromMarkdown(markdown) else { return }
         sessionStore.addExercise(exerciseName: parsed.name, sets: parsed.sets)

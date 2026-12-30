@@ -5,6 +5,22 @@ import SwiftUI
 extension HistoryDetailView {
     @ViewBuilder
     func setRow(_ set: SessionSet, index: Int) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            setValuesRow(set)
+            // Per-set note (GH #524), aligned with the values column.
+            if let notes = set.notes, !notes.isEmpty {
+                Text(notes)
+                    .font(.lmCaption)
+                    .italic()
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, 28 + LiftMarkTheme.spacingMD)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private func setValuesRow(_ set: SessionSet) -> some View {
         HStack(spacing: LiftMarkTheme.spacingMD) {
             // Status badge (✓ for completed, − for skipped)
             Group {
@@ -55,7 +71,6 @@ extension HistoryDetailView {
 
             Spacer()
         }
-        .padding(.vertical, 4)
     }
 
     func statusColor(_ status: SetStatus) -> Color {

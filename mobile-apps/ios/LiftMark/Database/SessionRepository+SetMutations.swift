@@ -259,12 +259,7 @@ extension SessionRepository {
     func updateSessionNotes(_ sessionId: String, notes: String?) throws -> [SyncChange] {
         let dbQueue = try dbManager.database()
         let now = self.now
-        let normalized: String? = {
-            guard let trimmed = notes?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
-                return nil
-            }
-            return trimmed
-        }()
+        let normalized = Self.normalizedNotes(notes)
         try dbQueue.write { db in
             try db.execute(
                 sql: "UPDATE workout_sessions SET notes = ?, updated_at = ? WHERE id = ?",
@@ -272,6 +267,48 @@ extension SessionRepository {
             )
         }
         return [.save(recordType: "WorkoutSession", recordID: sessionId)]
+    }
+
+    /// Update the free-text note on a single set (GH #524). Independent of the
+    /// set's status and measurements — a note can be written before, during or
+    /// after the set is logged. Empty/whitespace-only input clears the note.
+    @discardableResult
+    func updateSessionSetNotes(_ setId: String, notes: String?) throws -> [SyncChange] {
+        let dbQueue = try dbManager.database()
+        let now = self.now
+        let normalized = Self.normalizedNotes(notes)
+        try dbQueue.write { db in
+            try db.execute(
+                sql: "UPDATE session_sets SET notes = ?, updated_at = ? WHERE id = ?",
+                arguments: [normalized, now, setId]
+            )
+        }
+        return [.save(recordType: "SessionSet", recordID: setId)]
+    }
+
+    /// Update only the rest after a set, leaving its measurements untouched.
+    /// Used when "Add Set" carries the inter-set rest onto the formerly-last
+    /// set (GH #524).
+    @discardableResult
+    func updateSessionSetRest(_ setId: String, restSeconds: Int?) throws -> [SyncChange] {
+        let dbQueue = try dbManager.database()
+        let now = self.now
+        try dbQueue.write { db in
+            try db.execute(
+                sql: "UPDATE session_sets SET rest_seconds = ?, updated_at = ? WHERE id = ?",
+                arguments: [restSeconds, now, setId]
+            )
+        }
+        return [.save(recordType: "SessionSet", recordID: setId)]
+    }
+
+    /// Trim free-text notes and collapse empty input to NULL so there is a
+    /// single canonical "no notes" state.
+    static func normalizedNotes(_ notes: String?) -> String? {
+        guard let trimmed = notes?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed
     }
 
     @discardableResult
