@@ -38,12 +38,7 @@ struct EditableSetRow: Identifiable {
         return EditableSetRow(
             id: set.id,
             existingSetId: set.id,
-            weightText: {
-                if let weight = target?.weight?.value {
-                    return weight.formattedWeight
-                }
-                return ""
-            }(),
+            weightText: target?.weight?.value.formattedWeight ?? "",
             repsText: target?.reps.map { "\($0)" } ?? "",
             timeText: target?.time.map { "\($0)" } ?? "",
             restText: set.restSeconds.map { "\($0)" } ?? "",
@@ -433,6 +428,9 @@ extension EditExerciseSheet {
                                 Text(setRow.status.rawValue)
                                     .font(.lmCaption2)
                                     .foregroundStyle(LiftMarkTheme.secondaryLabel)
+                                    // Edit mode narrows the row; don't wrap "completed".
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
                             }
                         }
 
@@ -465,7 +463,13 @@ extension EditExerciseSheet {
                 }
                 .accessibilityIdentifier("edit-exercise-add-set")
             } header: {
-                Text("Sets")
+                HStack {
+                    Text("Sets")
+                    Spacer()
+                    // Makes swipe-to-delete / drag-to-reorder discoverable (GH #524 review).
+                    EditButton().font(.lmCaption).textCase(nil)
+                        .accessibilityIdentifier("edit-exercise-sets-edit-button")
+                }
             }
         }
         .accessibilityIdentifier("edit-exercise-form")

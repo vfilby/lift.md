@@ -1,7 +1,7 @@
 .PHONY: test test-watch typecheck install install-cdk bundle sync-dict sync-prompt \
         website-build \
         dev-up dev-down dev-bootstrap \
-        synth diff-beta diff-prod deploy-beta deploy-prod \
+        synth check-runtimes diff-beta diff-prod deploy-beta deploy-prod \
         destroy-beta destroy-prod sso-login
 
 # ── App dependencies ──
@@ -57,7 +57,7 @@ dev-down:
 # runtime from dist/data/ (see src/infra/bedrock.ts → systemPromptPath), so
 # it is copied alongside. `empty-import-meta` is silenced because the ESM
 # source uses import.meta.url only on the non-bundled (tsx/vitest) path.
-ESBUILD_FLAGS = --bundle --platform=node --target=node22 --format=cjs \
+ESBUILD_FLAGS = --bundle --platform=node --target=node24 --format=cjs \
 	--loader:.json=json --external:@node-rs/argon2 \
 	--log-override:empty-import-meta=silent
 
@@ -96,6 +96,11 @@ sso-login:
 synth:
 	cd cdk && npx cdk synth --no-staging
 
+# Fails if any synthesized Lambda (incl. CDK-internal handlers) is on a
+# deprecated runtime. See spec/services/lmwf-validator.md (Deployment).
+check-runtimes: synth
+	npx tsx cdk/check-lambda-runtimes.ts cdk/cdk.out
+
 diff-beta: bundle website-build
 	cd cdk && npx cdk diff --profile liftmark-beta --strict \
 	    LmwfBetaEdgeStack LmwfBetaValidatorStack
@@ -103,6 +108,18 @@ diff-beta: bundle website-build
 diff-prod: bundle website-build
 	cd cdk && npx cdk diff --profile liftmark-prod --strict \
 	    LmwfProdEdgeStack LmwfProdValidatorStack
+
+# DNS foundation stack (prod account, us-east-1): vanity-domain hosted zones,
+# wildcard certs and the getlift.md Migadu mail records. It is a dependency of
+# LmwfProdValidatorStack, so deploy-prod (here and in CI) already rolls it out;
+# these targets diff/deploy it on its own without bundling the app. It is
+# never destroyed by destroy-prod — it owns registrar delegation.
+diff-dns:
+	cd cdk && npx cdk diff --profile liftmark-prod --strict LmwfDnsFoundationStack
+
+deploy-dns:
+	cd cdk && npx cdk deploy --profile liftmark-prod --require-approval any-change \
+	    LmwfDnsFoundationStack
 
 # Deploy metadata: commit SHA + ISO 8601 UTC timestamp, surfaced via the
 # /version endpoint and X-Validator-Version response header.

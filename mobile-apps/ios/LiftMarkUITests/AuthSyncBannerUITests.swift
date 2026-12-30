@@ -16,6 +16,13 @@ final class AuthSyncBannerUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// Kill the app so the next test's `launch()` has nothing to terminate.
+    /// Nightly 2026-12-18 failed exactly here: the second test's `launch()`
+    /// spent 45 s failing to terminate the first test's instance.
+    override func tearDownWithError() throws {
+        UITestKill.ensureNotRunning(XCUIApplication())
+    }
+
     /// The regression this fix targets: a user who has NEVER signed in but has
     /// completed (locally-queued) workouts must NOT see the sync nag, and the
     /// app must remain usable (tab bar present).

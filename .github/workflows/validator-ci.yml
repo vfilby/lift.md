@@ -74,11 +74,17 @@ jobs:
       - uses: actions/setup-node@v7
         if: needs.changes.outputs.validator == 'true'
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: validator/package-lock.json
       - if: needs.changes.outputs.validator == 'true'
         run: npm ci
+      # cdk/*.test.ts synthesise real stacks (aws-cdk-lib/assertions), so the
+      # test matrix leg also needs the CDK workspace's deps.
+      - name: Install CDK deps
+        if: needs.changes.outputs.validator == 'true' && matrix.check == 'test'
+        working-directory: validator/cdk
+        run: npm ci --no-audit --no-fund
       - name: ${{ matrix.check }}
         if: needs.changes.outputs.validator == 'true'
         run: npm run ${{ matrix.check }}
@@ -112,10 +118,14 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: validator/package-lock.json
       - name: Install validator deps
+        run: npm ci --no-audit --no-fund
+      # The full vitest run includes cdk/*.test.ts (aws-cdk-lib/assertions).
+      - name: Install CDK deps
+        working-directory: validator/cdk
         run: npm ci --no-audit --no-fund
       - name: Bring up DDB Local + Mailpit
         run: |
@@ -175,10 +185,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: |
             validator/package-lock.json
+            validator/cdk/package-lock.json
             website/package-lock.json
       - name: Install validator deps
         working-directory: validator
@@ -192,6 +203,15 @@ jobs:
       - name: Build website
         working-directory: website
         run: npm run build
+      # Synth every stack (no AWS creds needed — no context lookups) and fail
+      # if any Lambda, including CDK-internal handlers whose runtime is pinned
+      # by aws-cdk-lib, is on a deprecated runtime (#518).
+      - name: Install CDK deps
+        working-directory: validator/cdk
+        run: npm ci --no-audit --no-fund
+      - name: Check Lambda runtimes
+        working-directory: validator
+        run: make check-runtimes
       - name: Upload validator bundle
         uses: actions/upload-artifact@v7
         with:
@@ -223,7 +243,9 @@ jobs:
     name: e2e-local
     needs: [changes, build]
     if: ${{ needs.changes.outputs.validator == 'true' && needs.build.result == 'success' }}
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, where `playwright install`
+    # fails ("Playwright does not support chromium on ubuntu26.04-x64").
+    runs-on: ubuntu-24.04
     # NOTE: do NOT use GHA `services:` for DynamoDB Local — the default
     # image command runs WITHOUT `-sharedDb`, so the bootstrap script
     # writes tables into one credential-scoped namespace and the
@@ -236,7 +258,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: |
             validator/package-lock.json
@@ -360,7 +382,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: validator/package-lock.json
       - name: Install app deps
@@ -468,7 +490,9 @@ jobs:
     name: e2e-beta
     needs: [changes, smoke-beta]
     if: ${{ github.event_name == 'push' && needs.changes.outputs.validator == 'true' && needs['smoke-beta'].result == 'success' }}
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, where `playwright install`
+    # fails ("Playwright does not support chromium on ubuntu26.04-x64").
+    runs-on: ubuntu-24.04
     environment:
       name: beta
     env:
@@ -478,7 +502,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: validator/e2e/package-lock.json
       - name: Install E2E deps
@@ -555,7 +579,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: validator/package-lock.json
       - name: Install app deps

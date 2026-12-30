@@ -102,7 +102,11 @@ jobs:
   deploy-alpha:
     name: Deploy to TestFlight Beta
     needs: test-ui
-    runs-on: macos-26
+    # Archive on Xcode 27 so TestFlight builds contain the real Apple Private
+    # Cloud Compute engine (iOS 27 SDK, GH #460). Simulator-based jobs stay on
+    # macos-26: on the xcode-27 image a booted simulator overloads public-repo
+    # runners (actions/runner-images#15553). This job never boots one.
+    runs-on: xcode-27
     permissions:
       contents: write
     defaults:
@@ -123,8 +127,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Select Xcode 26.6
-        run: sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+      - name: Select Xcode 27.2
+        run: sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
 
       - name: Install XcodeGen
         run: |
@@ -247,6 +251,19 @@ jobs:
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             MARKETING_VERSION="$APP_VERSION" \
             CURRENT_PROJECT_VERSION="$APP_BUILD"
+
+      # Builds made with an SDK older than iOS 27 compile the Private Cloud
+      # Compute stand-in (spec/services/ai-plan-editing.md, GH #460). Fail
+      # before upload rather than ship it silently.
+      - name: Verify archive was built with the iOS 27+ SDK
+        run: |
+          SDK=$(/usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$ARCHIVE_PATH/Products/Applications/LiftMark.app/Info.plist")
+          echo "Archive SDK: $SDK"
+          MAJOR=$(echo "$SDK" | sed -E 's/^iphoneos([0-9]+).*/\1/')
+          if ! [ "$MAJOR" -ge 27 ] 2>/dev/null; then
+            echo "::error::Archive built with $SDK; Apple Private Cloud Compute needs the iOS 27 SDK (Xcode 27+)."
+            exit 1
+          fi
 
       - name: Setup App Store Connect API key
         env:
