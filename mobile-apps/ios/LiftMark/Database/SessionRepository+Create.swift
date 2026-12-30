@@ -199,7 +199,9 @@ extension SessionRepository {
             restSeconds: params.restSeconds,
             completedAt: nil,
             status: SetStatus.pending.rawValue,
-            notes: nil,
+            // Per-set plan notes (trailing text on the LMWF set line) carry
+            // into the session so they show on the set row (GH #524).
+            notes: Self.normalizedNotes(params.plannedSet.notes),
             isDropset: params.plannedSet.isDropset ? 1 : 0,
             isPerSide: params.perSide ? 1 : 0,
             isAmrap: params.plannedSet.isAmrap ? 1 : 0,

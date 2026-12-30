@@ -31,6 +31,42 @@ The test-runner process does **not** inherit the host shell's environment (nor `
 
 Note: raising the scale only adds wall-clock on *failures* (and any genuinely slow element) — a passing wait returns as soon as the element appears, so a generous scale is cheap for green runs.
 
+## Process teardown between tests (kill switch)
+
+`XCUIApplication.launch()` terminates any running instance of the app before it
+launches a new one, and `terminate()` does the same thing explicitly. Both give
+up after roughly a minute if the simulator is slow to report the old process
+gone, and record an uncatchable failure against whichever test is launching:
+
+```
+Failed to terminate com.eff3.liftmark.native-ios.dev:<pid>: Failed to terminate com.eff3.liftmark.native-ios.dev:0
+```
+
+On a loaded CI host this fires right after simulator boot even though the old
+process has already exited (nightly 2026-12-18, run 50330004711). The suite
+therefore never relies on XCTest to terminate the app between launches:
+
+- **App side (Debug builds only).** `LiftMarkApp` registers for the Darwin
+  notification `com.eff3.liftmark.native-ios.uitest.kill` and calls `_exit(0)`
+  the moment it arrives, on a background queue so a busy main thread cannot
+  delay it. Release builds never register the listener. An abrupt exit is what
+  `terminate()` already did (SIGKILL): committed SQLite transactions, Keychain
+  items and `UserDefaults` writes all survive it, so scenarios that relaunch
+  mid-test see the same persisted state as before.
+- **Runner side.** `UITestKill` (in `ActionAdapter.swift`) posts that
+  notification and waits for the app to reach `.notRunning`
+  (`UITestKill.post(to:timeout:)`). `UITestKill.ensureNotRunning(_:)` wraps
+  it for teardown: it is a no-op when the app is not running, activates a
+  suspended app first (a suspended process cannot hear the notification), and
+  only falls back to XCTest's `terminate()` if the notification did not work.
+- **Every UI test class kills the app in `tearDown`**, so the next test's
+  `launch()` has nothing to terminate. The in-scenario `newInstance` relaunch
+  (`terminateIfRunning`) uses the same path.
+- `UITestKillSwitchTests.testKillSwitchExitsAppPromptly` proves the contract:
+  launch, post the notification, assert the app exits within the scaled
+  timeout, then relaunch. It runs in the Smoke plan so a regression on either
+  side is caught on every PR, not only by the nightly.
+
 ## Dependencies
 
 YAML parsing is delegated to [Yams](https://github.com/jpsim/Yams) — a libyaml-backed Swift library used by SwiftLint and SourceKitten. It handles the full YAML 1.1 core schema (mappings, sequences, scalars, flow arrays, comments, quoted strings) with battle-tested behavior.

@@ -93,6 +93,10 @@ extension ActiveWorkoutView {
             },
             onDismissRest: dismissRestTimer,
             onStartTimedSet: timedSetTimerStarted(setId:),
+            onAddSet: { addSet(exerciseIndex: exerciseIndex) },
+            onSaveSetNote: { setIndex, notes in
+                saveSetNote(exerciseIndex: exerciseIndex, setIndex: setIndex, notes: notes)
+            },
             restTimerGeneration: restTimerGeneration
         )
         .id(exercise.id)
@@ -141,6 +145,10 @@ extension ActiveWorkoutView {
             },
             onDismissRest: dismissRestTimer,
             onStartTimedSet: timedSetTimerStarted(setId:),
+            onAddSet: { exerciseIndex in addSet(exerciseIndex: exerciseIndex) },
+            onSaveSetNote: { exerciseIndex, setIndex, notes in
+                saveSetNote(exerciseIndex: exerciseIndex, setIndex: setIndex, notes: notes)
+            },
             restTimerGeneration: restTimerGeneration
         )
         .id(parentExercise.id)

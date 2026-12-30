@@ -156,7 +156,7 @@ A single set within a session exercise, tracking both target and actual performa
 | restSeconds | number | No | — | Rest period after this set |
 | completedAt | datetime | No | — | ISO 8601 |
 | status | SetStatus | Yes | pending | |
-| notes | string | No | — | |
+| notes | string | No | — | Per-set free text. Seeded from `PlannedSet.notes` at session creation; editable mid-workout from the set row and from the inline set editor (GH #524). Whitespace-only input is normalized to null. |
 | isDropset | boolean | No | false | |
 | isPerSide | boolean | No | false | |
 | isAmrap | boolean | No | false | |
@@ -164,6 +164,8 @@ A single set within a session exercise, tracking both target and actual performa
 
 **Business rules**:
 - On completion, if no actual values are provided, values are copied from targets.
+- `notes` is independent of set status — it can be written before, during, or after the set is logged, and never changes the set's measurements.
+- LMWF export of a session (`SessionLMWFEncoder`) emits the note as trailing text at the end of the set line, after any modifiers (`- 185 lbs x 8 @rest: 90s slow eccentric`), which is where the parser captures set notes. Newlines collapse to spaces and `@` is stripped so the note can never be parsed as a modifier.
 - Each entry in `entries` has a groupIndex, target values, and actual values.
 - For normal sets: one entry at groupIndex=0.
 - For drop sets: multiple entries (one per drop) at groupIndex 0, 1, 2, etc. During recording, user can add drops dynamically.
