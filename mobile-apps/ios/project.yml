@@ -16,16 +16,16 @@ settings:
 packages:
   GRDB:
     url: https://github.com/groue/GRDB.swift.git
-    from: "7.10.0"
+    from: "7.12.1"
   Sentry:
     url: https://github.com/getsentry/sentry-cocoa.git
-    from: "9.32.0"
+    from: "9.38.0"
   Yams:
     url: https://github.com/jpsim/Yams.git
-    from: "6.2.2"
+    from: "6.4.1"
   swift-log:
     url: https://github.com/apple/swift-log.git
-    from: "1.16.2"
+    from: "1.18.0"
 
 targets:
   LiftMark:
